@@ -45,8 +45,19 @@ label{display:block;font-size:13px;color:#64748b;margin-top:10px}input{width:100
 <div class="t"><button id="b1" class="${tab==='signup'?'':'on'}" type="button">Entrar</button><button id="b2" class="${tab==='signup'?'on':''}" type="button">Crear cuenta</button></div>
 ${err?`<div class="e">${esc(err)}</div>`:''}
 <form id="f1" method="post" action="/auth/login" class="${tab==='signup'?'':'on'}"><label>Correo</label><input name="email" type="email" required autocomplete="email"><label>Contraseña</label><input name="password" type="password" required autocomplete="current-password"><button class="go">Entrar</button><p style="text-align:center;margin-top:12px;font-size:13px"><a href="/forgot" style="color:#2563EB">¿Olvidaste tu contraseña?</a></p></form>
-<form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80"><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name"><label>Correo</label><input name="email" type="email" required autocomplete="email"><label>Contraseña (mínimo 8 caracteres)</label><input name="password" type="password" required minlength="8" autocomplete="new-password">${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="agree" required style="width:auto;margin:3px 0 0">Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></label><button class="go">Crear cuenta</button></form>
+<form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80"><label>Tipo de trabajo que haces</label><select name="trade" required><option value="">Elige uno…</option>${Object.entries(TRADES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name"><label>Correo</label><input name="email" type="email" required autocomplete="email"><label>Contraseña (mínimo 8 caracteres)</label><input name="password" type="password" required minlength="8" autocomplete="new-password">${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="agree" required style="width:auto;margin:3px 0 0">Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></label><button class="go">Crear cuenta</button></form>
 </div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2)</script></body></html>`;
+const TRADES={handyman:['Handyman / Mantenimiento general',['Reparación general (por hora)','Instalación de TV / repisas','Armado de muebles','Reparación de drywall','Cambio de cerraduras']],plomeria:['Plomería',['Destape de drenaje','Cambio de llave / grifo','Reparación de fuga','Instalación de calentador de agua','Instalación de inodoro']],electricidad:['Electricidad',['Instalación de tomacorriente','Instalación de lámpara / ventilador','Cambio de panel eléctrico','Diagnóstico eléctrico','Instalación de interruptor']],pintura:['Pintura',['Pintura interior (por cuarto)','Pintura exterior','Pintura de gabinetes','Retoque de paredes','Pintura de cerca / deck']],limpieza:['Limpieza',['Limpieza regular','Limpieza profunda','Limpieza de mudanza','Limpieza post-construcción','Limpieza de ventanas']],jardineria:['Jardinería / Landscaping',['Corte de césped','Poda de árboles y arbustos','Instalación de mulch / piedra','Limpieza de jardín','Instalación de riego']],hvac:['A/C y calefacción (HVAC)',['Mantenimiento de A/C','Diagnóstico / reparación de A/C','Instalación de unidad','Carga de refrigerante','Limpieza de ductos']],techos:['Techos',['Reparación de goteras','Reemplazo de tejas','Instalación de techo nuevo','Inspección de techo','Limpieza de canaletas']],pisos:['Pisos y remodelación',['Instalación de piso (por pie²)','Instalación de azulejo','Remodelación de baño','Remodelación de cocina','Reparación de piso']],construccion:['Construcción',['Mano de obra (por hora)','Framing / estructura','Concreto / losa','Ampliación / adición','Permisos y gestión']],otro:['Otro tipo de servicio',[]]};
+const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:''};
+async function getCfg(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('cfg:'+cid).first();let o={};try{o=JSON.parse((r||{}).v||'{}')}catch(e){}return{...CFG_DEF,...o}}
+function cleanCfg(b,cur){const o={...cur};
+  if(b.trade!==undefined&&(b.trade===''||TRADES[b.trade]))o.trade=String(b.trade);
+  if(b.quote_valid_days!==undefined){const n=Math.round(+b.quote_valid_days);if(n>=1&&n<=365)o.quote_valid_days=n}
+  if(b.default_lang!==undefined&&['en','es'].includes(b.default_lang))o.default_lang=b.default_lang;
+  if(b.default_days!==undefined&&/^([0-6](,[0-6]){0,6})?$/.test(String(b.default_days)))o.default_days=String(b.default_days);
+  ['notif_view','notif_resp','notif_work'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
+  if(b.quote_message!==undefined)o.quote_message=String(b.quote_message||'').slice(0,500);
+  return o}
 async function doSignup(req,env,u){
   const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase(),pw=String(f.get('password')||''),company=String(f.get('company')||'').trim().slice(0,80),name=String(f.get('name')||'').trim().slice(0,80);
   const bad=m=>HT(loginPage(m,'signup',env),400);
@@ -56,12 +67,14 @@ async function doSignup(req,env,u){
   if(env.SIGNUP_CODE&&!safeEq(String(f.get('code')||''),String(env.SIGNUP_CODE)))return bad('Código de invitación incorrecto.');
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return bad('Correo no válido.');
   if(pw.length<8)return bad('La contraseña debe tener al menos 8 caracteres.');
-  if(!company||!name)return bad('Completa todos los campos.');
+  const trade=String(f.get('trade')||'');if(!company||!name)return bad('Completa todos los campos.');if(!TRADES[trade])return bad('Elige el tipo de trabajo que haces.');
   if(await env.DB.prepare('select 1 x from users where email=?').bind(email).first())return bad('Ese correo ya tiene una cuenta.');
   const cid=uid(),id=uid(),salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.batch([
     env.DB.prepare('insert into companies(id,name,email,terms_en,terms_es) values(?,?,?,?,?)').bind(cid,company,email,TERMS_EN,TERMS_ES),
-    env.DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt) values(?,?,?,?,?,?)').bind(id,cid,email,name,await hashPw(pw,salt),salt)]);
+    env.DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt) values(?,?,?,?,?,?)').bind(id,cid,email,name,await hashPw(pw,salt),salt),
+    env.DB.prepare('insert into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify({trade})),
+    ...TRADES[trade][1].map(n=>env.DB.prepare('insert into services(id,company_id,name,price) values(?,?,?,0)').bind(uid(),cid,n))]);
   return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,{id,company_id:cid},u.protocol==='https:')}});
 }
 
@@ -165,7 +178,8 @@ async function pushAll(env,cid){
     }catch(e){}
   }));
 }
-async function notify(env,ctx,origin,cid,title,body,path){
+async function notify(env,ctx,origin,cid,title,body,path,kind){
+  if(kind){const cf=await getCfg(env,cid);if(cf['notif_'+kind]===0)return}
   await env.DB.prepare('insert into notifications(id,company_id,title,body,path,at) values(?,?,?,?,?,?)').bind(uid(),cid,title,body,path,now()).run();
   const to=(await env.DB.prepare('select email from users where company_id=?').bind(cid).all()).results.map(r=>r.email);
   ctx.waitUntil(Promise.all([
@@ -194,7 +208,7 @@ async function boot(env,cid,me){
   if(role==='worker'){
     const myJw=jw.filter(x=>x.worker_id===me.worker_id),ids=new Set(myJw.map(x=>x.job_id)),mj=jobs.filter(j=>ids.has(j.id)),cids=new Set(mj.map(j=>j.client_id)),c0=company[0]||{};
     return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
-  return{clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,services,worker_pay:wpay,jev,company:company[0]||{},me:meo};
+  return{clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,services,worker_pay:wpay,jev,company:company[0]||{},cfg:await getCfg(env,cid),me:meo};
 }
 const money0=n=>Math.max(0,Math.min(1e7,Number(n)||0));
 const quoteItemsStmts=(env,qid,items)=>[env.DB.prepare('delete from quote_items where quote_id=?').bind(qid),...(Array.isArray(items)?items:[]).filter(i=>i&&typeof i==='object'&&i.description&&typeof i.description!=='object').slice(0,100).map((i,n)=>env.DB.prepare('insert into quote_items(id,quote_id,description,qty,price,sort,detail,optional,selected,disc) values(?,?,?,?,?,?,?,?,?,?)').bind(uid(),qid,String(i.description).slice(0,300),Math.min(Math.max(Number(i.qty)||1,0),1e6),money0(Number(i.price)),n,String(i.detail||'').slice(0,2000),i.optional?1:0,i.optional?0:1,money0(i.disc)))];
@@ -591,7 +605,7 @@ async function api(req,env,ctx,u,me){
     if(!okW)return J({error:'forbidden'},403);
     if(t==='jobs'&&m==='PUT'){const ok=['agendado','proceso','terminado'];if(body.status===undefined||!ok.includes(body.status))return J({error:'forbidden'},403);for(const k of Object.keys(body))if(k!=='status')delete body[k]}
   }
-  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
+  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||(t==='cfg'&&m==='PUT')||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
   if(t==='password'&&m==='PUT'){
     const r=await DB.prepare('select * from users where id=?').bind(me.id).first(),np=String(body.new||'');
     if(!r||!safeEq(await hashPw(String(body.current||''),r.salt),r.pw_hash))return J({error:'wrong_password'},400);
@@ -635,7 +649,7 @@ async function api(req,env,ctx,u,me){
     await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,ty,at,nm,detail).run();
     if(ty==='start')await DB.prepare("update jobs set status='proceso' where id=? and company_id=? and status in ('estimado','cotizado','agendado')").bind(id,cid).run();
     const jb=await DB.prepare('select title from jobs where id=?').bind(id).first();
-    await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],jb?.title||'','job-'+id);
+    await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],jb?.title||'','job-'+id,'work');
     return J({ok:1,at,hours:detail})}
   if(t==='jobs'&&sub==='log'&&m==='GET'){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
@@ -681,6 +695,7 @@ async function api(req,env,ctx,u,me){
   if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
   if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
+  if(t==='cfg'&&m==='PUT'){const cur=await getCfg(env,cid),nx=cleanCfg(body,cur);await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify(nx)).run();return J({ok:1,cfg:nx})}
   if(t==='company'&&m==='PUT'){
     const ks=['name','phone','email','address','license','color','logo','terms_en','terms_es','pay_info','pay_dow','website','insurance','tagline'].filter(k=>body[k]!==undefined);
     if(body.color!==undefined&&!hexOk(body.color))return J({error:'bad_color'},400);
@@ -778,7 +793,7 @@ async function api(req,env,ctx,u,me){
         const cur=d.items.map(i=>({description:i.description,detail:i.detail||'',qty:i.qty,price:i.price,optional:i.optional?1:0,disc:i.disc||0}));
         const msgs=(Array.isArray(body.messages)?body.messages:[]).slice(-10).map(x=>({role:x.role==='assistant'?'assistant':'user',content:String(x.content||'').slice(0,3000)})).filter(x=>x.content);
         if(!msgs.length||msgs[msgs.length-1].role!=='user')return J({error:'no_message'},400);
-        const sys=`You are the quoting assistant inside OPERIX for ${d.company.name||'a service business'}. The owner edits an estimate by chatting with you. Job: "${d.job?.title||''}". Client language: ${q.lang==='es'?'Spanish':'English'} (write item titles/descriptions in that language; chat reply in the language the owner uses).
+        const cfg0=await getCfg(env,cid),trd=TRADES[cfg0.trade]?TRADES[cfg0.trade][0]:'';const sys=`You are the quoting assistant inside OPERIX for ${d.company.name||'a service business'}${trd?' (trade: '+trd+')':''}. The owner edits an estimate by chatting with you. Job: "${d.job?.title||''}". Client language: ${q.lang==='es'?'Spanish':'English'} (write item titles/descriptions in that language; chat reply in the language the owner uses).
 Current estimate items (JSON): ${JSON.stringify(cur)}. Current total discount: ${q.discount||0}. Saved services/prices: ${JSON.stringify(svc)}.
 Rules: Never invent prices the owner did not give or that are not in saved services; if a price is missing, ask. Prices are USD per unit. "optional":1 means the client may choose to add it. Item "disc" is a dollar discount on that line. 
 Reply with ONLY a JSON object: {"reply": short message to the owner explaining what you did or asking what you need, "items": the COMPLETE updated list of items (same fields) or null if nothing changes, "discount": number or null}. No text outside the JSON.${CO}`;
@@ -882,7 +897,7 @@ DATA (JSON): ${JSON.stringify({clientes_total:cl,cobrado_por_mes:mp,trabajadores
     if(m==='POST'&&!id){
       if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
       const v=(await DB.prepare('select max(version) v from quotes where job_id=?').bind(body.job_id).first()).v||0,qid=uid();
-      await DB.batch([DB.prepare('insert into quotes(id,company_id,job_id,version,token,lang,terms,message,valid_until,discount) values(?,?,?,?,?,?,?,?,?,?)').bind(qid,cid,body.job_id,v+1,tok(),body.lang==='es'?'es':'en',typeof body.terms==='object'?'':String(body.terms||'').slice(0,4000),typeof body.message==='object'?'':String(body.message||'').slice(0,2000),/^\d{4}-\d{2}-\d{2}$/.test(String(body.valid_until||''))?body.valid_until:addDays(30),money0(body.discount)),...quoteItemsStmts(env,qid,body.items)]);
+      await DB.batch([DB.prepare('insert into quotes(id,company_id,job_id,version,token,lang,terms,message,valid_until,discount) values(?,?,?,?,?,?,?,?,?,?)').bind(qid,cid,body.job_id,v+1,tok(),body.lang==='es'?'es':'en',typeof body.terms==='object'?'':String(body.terms||'').slice(0,4000),typeof body.message==='object'?'':String(body.message||'').slice(0,2000),/^\d{4}-\d{2}-\d{2}$/.test(String(body.valid_until||''))?body.valid_until:addDays((await getCfg(env,cid)).quote_valid_days||30),money0(body.discount)),...quoteItemsStmts(env,qid,body.items)]);
       return J({id:qid});
     }
     const q=await DB.prepare('select * from quotes where id=? and company_id=?').bind(id,cid).first();if(!q)return J({error:'not_found'},404);
@@ -933,7 +948,7 @@ async function qRespond(req,env,ctx,u,token){
     env.DB.prepare('update quotes set status=?,responded_at=?,signed_name=?,decline_reason=? where id=?').bind(acc?'accepted':'declined',now(),acc?String(b.name).trim().slice(0,100):null,acc?null:String(b.reason||'').slice(0,500),q.id),
     env.DB.prepare('insert into events(id,quote_id,type,at,ip,ua) values(?,?,?,?,?,?)').bind(uid(),q.id,acc?'accepted':'declined',now(),ip,ua),
     ...(acc?[env.DB.prepare("update jobs set status='agendado' where id=? and status in ('estimado','cotizado')").bind(job.id)]:[])]);
-  await notify(env,ctx,u.origin,q.company_id,acc?`✅ ${client?.name} aceptó la cotización`:`❌ ${client?.name} rechazó la cotización`,`${job.title} · ${money(total)}${acc?'':(b.reason?' · Motivo: '+b.reason:'')}`,'job-'+job.id);
+  await notify(env,ctx,u.origin,q.company_id,acc?`✅ ${client?.name} aceptó la cotización`:`❌ ${client?.name} rechazó la cotización`,`${job.title} · ${money(total)}${acc?'':(b.reason?' · Motivo: '+b.reason:'')}`,'job-'+job.id,'resp');
   return J({ok:1});
 }
 
@@ -951,7 +966,7 @@ async function handle(req,env,ctx){
         if(!lv||Date.now()-Date.parse(lv.at)>60000)await env.DB.prepare('insert into events(id,quote_id,type,at,ip,ua) values(?,?,?,?,?,?)').bind(uid(),d.q.id,'view',now(),req.headers.get('cf-connecting-ip')||'',ua.slice(0,200)).run();
         if(d.q.status==='sent'){
           const up=await env.DB.prepare("update quotes set status='viewed',viewed_at=? where id=? and status='sent'").bind(now(),d.q.id).run();
-          if(up.meta.changes)await notify(env,ctx,u.origin,d.q.company_id,`👀 ${d.client?.name} abrió la cotización`,d.job.title,'job-'+d.job.id);
+          if(up.meta.changes)await notify(env,ctx,u.origin,d.q.company_id,`👀 ${d.client?.name} abrió la cotización`,d.job.title,'job-'+d.job.id,'view');
         }
       }
       return HT(quotePage(d,env));
