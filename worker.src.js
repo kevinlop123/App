@@ -719,7 +719,7 @@ async function api(req,env,ctx,u,me){
     if(!conf)return J({error:'stripe_off'},400);
     if(id==='connect'&&m==='POST'){try{
       if(!st.acct){const co=(await DB.prepare('select name,email from companies where id=?').bind(cid).first())||{};const a=await stripeReq(env,'POST','accounts',{type:'standard',country:'US',email:co.email||me.email,business_profile:{name:co.name||''},metadata:{company_id:cid}});st.acct=a.id;st.ok=false;await setStripe(env,cid,st)}
-      const l=await stripeReq(env,'POST','account_links',{account:st.acct,type:'account_onboarding',refresh_url:u.origin+'/admin#stripe',return_url:u.origin+'/admin#stripe-done'});return J({url:l.url})}catch(e){return J({error:'stripe_failed',detail:String(e.message).slice(0,200)},502)}}
+      const l=await stripeReq(env,'POST','account_links',{account:st.acct,type:'account_onboarding',refresh_url:u.origin+'/admin#stripe',return_url:u.origin+'/admin#stripe-done'});return J({url:l.url})}catch(e){return J({error:'stripe_failed',detail:String(e.message).slice(0,300),msg:String(e.message).slice(0,300)},502)}}
     if(id==='disconnect'&&m==='POST'){await DB.prepare('delete from settings where k=?').bind('stripe:'+cid).run();return J({ok:1})}
   }
   if(t==='cfg'&&m==='PUT'){const cur=await getCfg(env,cid),nx=cleanCfg(body,cur);await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify(nx)).run();return J({ok:1,cfg:nx})}
