@@ -247,6 +247,23 @@ async function quoteDataBy(env,where,bind){
 const quoteData=async(env,token)=>{const d=await quoteDataBy(env,'token=?',[token]);return(!d||d.q.status==='draft')?null:d};
 
 
+
+// ---- Stripe (cobros con tarjeta, cuentas conectadas Standard, cobro directo)
+const stripeEnc=o=>{const p=[],add=(k,v)=>{if(v===undefined||v===null)return;if(typeof v==='object'){for(const kk in v)add(k+'['+kk+']',v[kk])}else p.push(encodeURIComponent(k)+'='+encodeURIComponent(v))};for(const k in o)add(k,o[k]);return p.join('&')};
+async function stripeReq(env,method,path,body,acct){const h={authorization:'Bearer '+env.STRIPE_SECRET_KEY};if(acct)h['stripe-account']=acct;const init={method,headers:h};if(body){h['content-type']='application/x-www-form-urlencoded';init.body=stripeEnc(body)}
+  const r=await fetch('https://api.stripe.com/v1/'+path,init),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||('stripe_'+r.status));return j}
+async function getStripe(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('stripe:'+cid).first();try{return JSON.parse((r||{}).v||'{}')}catch(e){return{}}}
+const setStripe=(env,cid,o)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('stripe:'+cid,JSON.stringify(o)).run();
+async function stripePayRecord(env,ctx,origin,iv,session){
+  if(!session||session.payment_status!=='paid'||!session.metadata||session.metadata.invoice_id!==iv.id)return false;
+  const ins=await env.DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('spay:'+session.id,'1').run();if(!ins.meta.changes)return true;
+  const amt=Math.round(+session.amount_total||0)/100;if(amt<=0)return false;
+  await env.DB.prepare('insert into payments(id,job_id,amount,method,paid_at) values(?,?,?,?,?)').bind(uid(),iv.job_id,amt,'Tarjeta (Stripe)',addDays(0)).run();
+  const d=await invDataBy(env,'id=?',[iv.id]);if(d&&d.bal<=0.004&&d.job&&d.job.status!=='cobrado')await env.DB.prepare("update jobs set status='cobrado' where id=?").bind(iv.job_id).run();
+  await notify(env,ctx,origin,iv.company_id,`💳 ${(d&&d.client&&d.client.name)||'Un cliente'} pagó ${money(amt)} con tarjeta`,`${(d&&d.num)||''} · ${(d&&d.job&&d.job.title)||''}`,'job-'+iv.job_id,'resp');
+  return true}
+async function stripeSigOk(env,raw,hdr){if(!env.STRIPE_WEBHOOK_SECRET||!hdr)return false;const parts=Object.fromEntries(hdr.split(',').map(x=>x.split('=')));const t=parts.t,v1=parts.v1;if(!t||!v1||Math.abs(Date.now()/1000-(+t))>300)return false;
+  const key=await crypto.subtle.importKey('raw',enc.encode(env.STRIPE_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(t+'.'+raw)));return safeEq([...sig].map(b=>b.toString(16).padStart(2,'0')).join(''),v1)}
 function invoicePage(d){
   const {iv,q,items,job,client,company}=d,L=I18[q.lang]||I18.en,es=q.lang==='es',col=hexOk(company.color)?company.color:'#2563EB',C=qCalc(items,q);
   const stTxt={paid:es?'Pagada':'Paid',partial:es?'Pago parcial':'Partially paid',overdue:es?'Vencida':'Overdue',open:es?'Pendiente':'Due',sent:es?'Pendiente':'Due',void:es?'Anulada':'Void'}[d.st];
@@ -264,7 +281,7 @@ ${C.disc>0?`<div class="row"><span>${L.disc}</span><span>-${money(C.disc)}</span
 ${d.paid>0?`<div class="row"><span>${es?'Pagado':'Paid'}</span><span>-${money(d.paid)}</span></div><div class="row tot"><span>${es?'Saldo':'Balance'}</span><span>${money(d.bal)}</span></div>`:''}</div>
 ${d.bal>0&&company.pay_info?`<div class="card"><b>${L.payi}</b><div class="sm">${esc(company.pay_info)}</div></div>`:''}
 ${d.iv.notes?`<div class="card sm">${esc(d.iv.notes)}</div>`:''}
-<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 PDF</a><p class="sm" style="text-align:center;margin-top:16px">${contact}</p></div></body></html>`;
+${d.justPaid?`<div class="card" style="background:#ecfdf5;border-color:#a7f3d0"><b>✅ ${es?'¡Pago recibido! Gracias.':'Payment received. Thank you!'}</b></div>`:''}${d.pay&&d.bal>=0.5?`<form method="post" action="/i/${esc(d.iv.token)}/pay"><button class="btn" style="width:100%;border:0;font-size:16px;cursor:pointer">💳 ${es?'Pagar con tarjeta':'Pay by card'} · ${money(d.bal)}</button></form>`:''}<a class="btn" style="background:#475569" href="/i/${esc(d.iv.token)}/pdf">📄 PDF</a><p class="sm" style="text-align:center;margin-top:16px">${contact}</p></div></body></html>`;
 }
 function quotePage(d,env){
   const {q,items,job,client,company,photos}=d,L=I18[q.lang]||I18.en,biz=company.name||BRAND,col=hexOk(company.color)?company.color:'#2563EB';
@@ -606,7 +623,7 @@ async function api(req,env,ctx,u,me){
     if(!okW)return J({error:'forbidden'},403);
     if(t==='jobs'&&m==='PUT'){const ok=['agendado','proceso','terminado'];if(body.status===undefined||!ok.includes(body.status))return J({error:'forbidden'},403);for(const k of Object.keys(body))if(k!=='status')delete body[k]}
   }
-  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||(t==='cfg'&&m==='PUT')||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
+  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||(t==='cfg'&&m==='PUT')||t==='stripe'||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
   if(t==='password'&&m==='PUT'){
     const r=await DB.prepare('select * from users where id=?').bind(me.id).first(),np=String(body.new||'');
     if(!r||!safeEq(await hashPw(String(body.current||''),r.salt),r.pw_hash))return J({error:'wrong_password'},400);
@@ -696,6 +713,15 @@ async function api(req,env,ctx,u,me){
   if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
   if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
+  if(t==='stripe'){
+    const st=await getStripe(env,cid),conf=!!env.STRIPE_SECRET_KEY;
+    if(m==='GET'){if(!conf)return J({configured:false});if(st.acct){try{const a=await stripeReq(env,'GET','accounts/'+st.acct);const ok=!!a.charges_enabled;if(ok!==!!st.ok){st.ok=ok;await setStripe(env,cid,st)}}catch(e){}}return J({configured:true,connected:!!st.acct,ok:!!st.ok,webhook:!!env.STRIPE_WEBHOOK_SECRET})}
+    if(!conf)return J({error:'stripe_off'},400);
+    if(id==='connect'&&m==='POST'){try{
+      if(!st.acct){const co=(await DB.prepare('select name,email from companies where id=?').bind(cid).first())||{};const a=await stripeReq(env,'POST','accounts',{type:'standard',country:'US',email:co.email||me.email,business_profile:{name:co.name||''},metadata:{company_id:cid}});st.acct=a.id;st.ok=false;await setStripe(env,cid,st)}
+      const l=await stripeReq(env,'POST','account_links',{account:st.acct,type:'account_onboarding',refresh_url:u.origin+'/admin#stripe',return_url:u.origin+'/admin#stripe-done'});return J({url:l.url})}catch(e){return J({error:'stripe_failed',detail:String(e.message).slice(0,200)},502)}}
+    if(id==='disconnect'&&m==='POST'){await DB.prepare('delete from settings where k=?').bind('stripe:'+cid).run();return J({ok:1})}
+  }
   if(t==='cfg'&&m==='PUT'){const cur=await getCfg(env,cid),nx=cleanCfg(body,cur);await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify(nx)).run();return J({ok:1,cfg:nx})}
   if(t==='company'&&m==='PUT'){
     const ks=['name','phone','email','address','license','color','logo','terms_en','terms_es','pay_info','pay_dow','website','insurance','tagline'].filter(k=>body[k]!==undefined);
@@ -992,10 +1018,25 @@ async function handle(req,env,ctx){
         await notify(env,ctx,u.origin,co.id,'📥 Nueva solicitud de '+nm,msg.slice(0,120),'job-'+jid);
         return HT(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font:18px system-ui;text-align:center;padding:60px 24px"><div style="font-size:54px">✅</div><h1>¡Gracias, ${esc(nm.split(' ')[0])}!</h1><p>Recibimos tu solicitud y te contactaremos pronto.<br>We got your request and will contact you soon.</p></body></html>`)}
     }
+    if(p==='/stripe/webhook'&&m==='POST'){const raw=await req.text();if(!(await stripeSigOk(env,raw,req.headers.get('stripe-signature'))))return J({error:'bad_signature'},400);
+      let ev={};try{ev=JSON.parse(raw)}catch(e){return J({error:'bad_json'},400)}
+      if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&ev.data&&ev.data.object){const ses=ev.data.object,iid=ses.metadata&&ses.metadata.invoice_id;if(iid){const iv=await env.DB.prepare('select * from invoices where id=?').bind(iid).first();if(iv){const st=await getStripe(env,iv.company_id);if(st.acct&&st.acct===ev.account)await stripePayRecord(env,ctx,u.origin,iv,ses)}}}
+      return J({received:true})}
+    if((r=p.match(/^\/i\/([\w-]+)\/pay$/))&&m==='POST'){
+      const d=await invDataBy(env,'token=?',[r[1]]);if(!d||d.iv.status==='void')return HT('Not found',404);
+      const st=await getStripe(env,d.iv.company_id);if(!env.STRIPE_SECRET_KEY||!st.acct||!st.ok||d.bal<0.5)return HT('<h1 style="font:20px system-ui;padding:30px">Card payments are not available for this invoice.</h1>',400);
+      if(await rlBlocked(env,'pay:'+clientIp(req),20,36e5))return HT('Too many attempts',429);await rlHit(env,'pay:'+clientIp(req),36e5);
+      try{const ses=await stripeReq(env,'POST','checkout/sessions',{mode:'payment',client_reference_id:d.iv.id,'metadata':{invoice_id:d.iv.id},payment_intent_data:{metadata:{invoice_id:d.iv.id}},line_items:{0:{quantity:1,price_data:{currency:'usd',unit_amount:Math.round(d.bal*100),product_data:{name:`${d.company.name||BRAND} · ${d.num}`}}}},success_url:`${u.origin}/i/${d.iv.token}/paid?sid={CHECKOUT_SESSION_ID}`,cancel_url:`${u.origin}/i/${d.iv.token}`},st.acct);
+        return Response.redirect(ses.url,303)}catch(e){return HT(`<h1 style="font:20px system-ui;padding:30px">Could not start the payment.</h1><p style="font:16px system-ui;padding:0 30px">${esc(String(e.message).slice(0,200))}</p>`,502)}}
+    if((r=p.match(/^\/i\/([\w-]+)\/paid$/))&&m==='GET'){
+      const d=await invDataBy(env,'token=?',[r[1]]);if(!d)return HT('Not found',404);const sid=String(u.searchParams.get('sid')||'');const st=await getStripe(env,d.iv.company_id);
+      if(env.STRIPE_SECRET_KEY&&st.acct&&/^cs_[\w]+$/.test(sid)){try{const ses=await stripeReq(env,'GET','checkout/sessions/'+sid,null,st.acct);await stripePayRecord(env,ctx,u.origin,d.iv,ses)}catch(e){}}
+      return Response.redirect(u.origin+'/i/'+d.iv.token+'?paid=1',302)}
     if((r=p.match(/^\/i\/([\w-]+)$/))&&m==='GET'){
       const d=await invDataBy(env,'token=?',[r[1]]);if(!d||d.iv.status==='void'&&false)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
       const ua=req.headers.get('user-agent')||'';
       if(!BOT.test(ua)){if(!d.iv.viewed_at){await env.DB.prepare('update invoices set viewed_at=? where id=?').bind(now(),d.iv.id).run();await notify(env,ctx,u.origin,d.iv.company_id,`👀 ${d.client?.name||''} abrió la factura ${d.num}`,d.job?.title||'','job-'+d.iv.job_id)}}
+      {const st=await getStripe(env,d.iv.company_id);d.pay=!!(env.STRIPE_SECRET_KEY&&st.acct&&st.ok);d.justPaid=u.searchParams.get('paid')==='1'}
       return HT(invoicePage(d))}
     if((r=p.match(/^\/i\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await invDataBy(env,'token=?',[r[1]]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d,invMeta(d)),d.num)}
     if((r=p.match(/^\/q\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await quoteData(env,r[1]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d),qnum(d.q))}
