@@ -624,7 +624,7 @@ async function api(req,env,ctx,u,me){
 
   if(t==='jobs'&&sub==='track'&&m==='POST'){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
-    const ty=body.type;if(!['enroute','start','out','finish'].includes(ty))return J({error:'bad_type'},400);
+    const ty=body.type;if(!['start','out'].includes(ty))return J({error:'bad_type'},400);
     const wid=me.worker_id||null,nm=me.name||me.email||'',at=now();
     const last=await DB.prepare("select type from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('enroute','start','out','finish') order by at desc limit 1").bind(id,wid||'').first();
     if(last&&last.type===ty)return J({ok:1,dup:1});
@@ -633,7 +633,6 @@ async function api(req,env,ctx,u,me){
     if(ty==='out'||(ty==='finish'&&last&&last.type==='start')){const st=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();if(st){const h=(Date.parse(at)-Date.parse(st.at))/36e5;if(h>=0&&h<48)detail=h.toFixed(2)}}
     await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,ty,at,nm,detail).run();
     if(ty==='start')await DB.prepare("update jobs set status='proceso' where id=? and company_id=? and status in ('estimado','cotizado','agendado')").bind(id,cid).run();
-    if(ty==='finish')await DB.prepare("update jobs set status='terminado',done_at=coalesce(done_at,?) where id=? and company_id=? and status in ('estimado','cotizado','agendado','proceso')").bind(at,id,cid).run();
     const jb=await DB.prepare('select title from jobs where id=?').bind(id).first();
     await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],jb?.title||'','job-'+id);
     return J({ok:1,at,hours:detail})}
