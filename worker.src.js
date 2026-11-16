@@ -189,10 +189,11 @@ async function boot(env,cid,me){
     q('select e.* from events e join quotes qq on qq.id=e.quote_id where qq.company_id=? order by e.at desc limit 300'),
     q('select * from notifications where company_id=? order by at desc limit 20'),
     q('select id,name,phone,email,address,license,color,logo,terms_en,terms_es,pay_info,pay_dow,website,insurance,tagline from companies where id=?'),q('select * from services where company_id=? order by name'),q('select * from worker_pay where company_id=? order by created_at'),q('select * from job_events where company_id=? order by at desc limit 1500')]);
+  {const jr=(await env.DB.prepare("select k,v from settings where k like 'jd:%'").all()).results,jm={};jr.forEach(r=>jm[r.k.slice(3)]=r.v);jobs.forEach(j=>{j.days=jm[j.id]||null})}
   const role=me.role||'owner',tourSeen=!!(await env.DB.prepare('select 1 x from settings where k=?').bind('tour:'+me.id).first()),meo={email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:tourSeen};
   if(role==='worker'){
     const myJw=jw.filter(x=>x.worker_id===me.worker_id),ids=new Set(myJw.map(x=>x.job_id)),mj=jobs.filter(j=>ids.has(j.id)),cids=new Set(mj.map(j=>j.client_id)),c0=company[0]||{};
-    return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:wpay.filter(p=>p.worker_id===me.worker_id),jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
+    return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
   return{clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,services,worker_pay:wpay,jev,company:company[0]||{},me:meo};
 }
 const money0=n=>Math.max(0,Math.min(1e7,Number(n)||0));
@@ -696,6 +697,7 @@ async function api(req,env,ctx,u,me){
   }
   if((TD[t]||TC[t])&&!sub){
     if(t==='workers'&&(m==='POST'||m==='PUT')){if(body.pay_rate!==undefined){const v=Number(body.pay_rate);if(body.pay_rate===null||body.pay_rate===''||!isFinite(v)||v<=0){body.pay_rate=null;body.pay_type=null}else if(v>1e6)return J({error:'bad_amount'},400);else{body.pay_rate=v;if(!['job','hour','day'].includes(body.pay_type))return J({error:'bad_pay_type'},400)}}}
+    let jdays;if(t==='jobs'&&(m==='POST'||m==='PUT')&&body.days!==undefined){jdays=/^[0-6](,[0-6]){0,6}$/.test(String(body.days||''))?String(body.days):'';delete body.days;if(m==='PUT'&&id&&await owns('jobs',id)){if(jdays)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('jd:'+id,jdays).run();else await DB.prepare('delete from settings where k=?').bind('jd:'+id).run()}}
     if(t==='jobs'&&(m==='POST'||m==='PUT')){if(body.est_value!==undefined){const v=+body.est_value;if(!(v>0&&v<=1000)){body.est_value=null;body.est_unit=null}else if(!['h','d','w','m'].includes(body.est_unit))return J({error:'bad_unit'},400)}if(body.end_date&&!/^\d{4}-\d{2}-\d{2}$/.test(body.end_date))body.end_date=null}
     const direct=!!TD[t],cols=direct?TD[t]:TC[t],ks=cols.filter(k=>body[k]!==undefined);
     const NUMC=['cost','amount','price','pay_rate','est_value'],LONGC=['notes','close_note','equip','prev','access'];
@@ -709,7 +711,7 @@ async function api(req,env,ctx,u,me){
     const scope=direct?'id=? and company_id=?':'id=? and job_id in (select id from jobs where company_id=?)';
     if(m==='POST'&&!id){
       if(!direct&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
-      const nid=uid();await DB.prepare(`insert into ${t}(id${direct?',company_id':''}${ks.map(k=>','+k).join('')}) values(?${direct?',?':''}${',?'.repeat(ks.length)})`).bind(nid,...(direct?[cid]:[]),...ks.map(k=>body[k])).run();return J({id:nid});
+      const nid=uid();await DB.prepare(`insert into ${t}(id${direct?',company_id':''}${ks.map(k=>','+k).join('')}) values(?${direct?',?':''}${',?'.repeat(ks.length)})`).bind(nid,...(direct?[cid]:[]),...ks.map(k=>body[k])).run();if(t==='jobs'&&jdays)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('jd:'+nid,jdays).run();return J({id:nid});
     }
     if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return J({error:'not_found'},404);
     if(m==='PUT'&&id&&!direct&&body.job_id!==undefined&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);

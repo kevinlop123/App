@@ -331,7 +331,7 @@ function tourVisible(sel){for(const el of document.querySelectorAll(sel)){const 
 function startTour(auto){if(tourOn)return;tourOn=true;
  const steps=(D.me&&D.me.role==='worker')?TOUR_WORKER:TOUR_OWNER;
  if(typeof calOpen!=='undefined')calOpen=false;view=null;tab='hoy';render();goTop();
- const box=document.createElement('div');box.id='tour';document.body.appendChild(box);let i=0;
+ const box=document.createElement('div');box.id='tour';document.body.appendChild(box);let i=0;try{localStorage.setItem(tourKey(),'1')}catch(_){}if(D.me)D.me.tour=true;api('POST','tour').catch(()=>{});
  const end=async()=>{box.remove();tourOn=false;if(D.me)D.me.tour=true;try{await api('POST','tour')}catch(_){}};
  const show=()=>{const st=steps[i],el=st.s?tourVisible(st.s):null,last=i===steps.length-1;
   if(st.s&&!el&&!last){i++;return show()}
@@ -343,7 +343,8 @@ function startTour(auto){if(tourOn)return;tourOn=true;
   const b=$('#tback');if(b)b.onclick=()=>{i--;show()};
   const s=$('#tskip');if(s)s.onclick=end};
  setTimeout(show,auto?300:0)}
-function maybeTour(){if(tourOn||!D||!D.me||D.me.tour||view||$('#sheet').innerHTML)return;if(!document.body.classList.contains('authed')&&!$('#app').innerHTML)return;startTour(true)}
+function tourKey(){return 'tour_'+((D&&D.me&&(D.me.email||D.me.name))||'x')}
+function maybeTour(){if(tourOn||!D||!D.me||D.me.tour||view||$('#sheet').innerHTML)return;try{if(localStorage.getItem(tourKey()))return}catch(_){}if(!document.body.classList.contains('authed')&&!$('#app').innerHTML)return;startTour(true)}
 
 async function go(fn){try{await fn();await load()}catch(e){toast(({email_taken:'Ese correo ya tiene una cuenta.',short_password:'La contraseña debe tener al menos 8 caracteres.',need_worker:'Elige el trabajador al que pertenece este usuario.',wrong_password:'La contraseña actual no es correcta.',bad_email:'Correo no válido.',forbidden:'Tu usuario no tiene permiso para esto.',no_email:'Este cliente no tiene correo guardado.',mail_failed:'No se pudo enviar el correo. Revisa la configuración de Resend.',locked:'La cotización ya fue enviada. Crea una nueva versión.',no_items:'Agrega al menos una partida.',client_has_jobs:'Este cliente tiene trabajos; elimina primero los trabajos.'})[e.message]||e.message)}}
 const cl=id=>D.clients.find(c=>c.id===id)||{name:'(sin cliente)',lang:'en'};
@@ -357,14 +358,15 @@ const paid=j=>D.payments.filter(p=>p.job_id===j.id).reduce((s,p)=>s+p.amount,0);
 const mats=j=>D.materials.filter(m=>m.job_id===j.id);
 const UN={h:['hora','horas'],d:['día','días'],w:['semana','semanas'],m:['mes','meses']};
 const fest=j=>j.est_value&&j.est_unit?`${+j.est_value} ${UN[j.est_unit][+j.est_value===1?0:1]}`:'';
-const addEst=(d,v,u)=>{if(!d||!(v>0)||u==='h')return null;const x=new Date(d+'T12:00');if(u==='d')x.setDate(x.getDate()+Math.ceil(v)-1);else if(u==='w')x.setDate(x.getDate()+Math.ceil(v*7)-1);else{x.setMonth(x.getMonth()+Math.floor(v));x.setDate(x.getDate()+Math.round((v%1)*30)-1)}return iso(x)};
-const packEst=v=>{v.est_value=+v.est_value>0?+v.est_value:null;v.est_unit=v.est_value?v.est_unit:null;v.end_date=addEst(v.date,v.est_value,v.est_unit);return v};
-const estFields=j=>[{k:'est_value',l:'Tiempo estimado (cantidad, opcional)',t:'number',v:j.est_value||''},{k:'est_unit',l:'Unidad del tiempo estimado',t:'select',o:[['h','Horas'],['d','Días'],['w','Semanas'],['m','Meses']],v:j.est_unit||'h'}];
-const jEnd=j=>j.end_date||j.date,onDay=(j,k)=>!!j.date&&k>=j.date&&k<=jEnd(j),multi=j=>!!j.date&&!!j.end_date&&j.end_date>j.date;
+const wkSet=s=>s?String(s).split(',').map(Number):null,wkOk=(j,k)=>{const s=wkSet(j.days);return !s||s.includes(new Date(k+'T12:00').getDay())};
+const addEst=(d,v,u,days)=>{if(!d||!(v>0)||u==='h')return null;const x=new Date(d+'T12:00');if(u==='d'){let n=Math.ceil(v)-1;const s=wkSet(days);if(s&&s.length){while(!s.includes(x.getDay()))x.setDate(x.getDate()+1);while(n>0){x.setDate(x.getDate()+1);if(s.includes(x.getDay()))n--}}else x.setDate(x.getDate()+n)}else if(u==='w')x.setDate(x.getDate()+Math.ceil(v*7)-1);else{x.setMonth(x.getMonth()+Math.floor(v));x.setDate(x.getDate()+Math.round((v%1)*30)-1)}return iso(x)};
+const packEst=v=>{v.est_value=+v.est_value>0?+v.est_value:null;v.est_unit=v.est_value?v.est_unit:null;v.days=v.days||null;v.end_date=addEst(v.date,v.est_value,v.est_unit,v.days);return v};
+const estFields=j=>[{k:'est_value',l:'Tiempo estimado (cantidad, opcional)',t:'number',v:j.est_value||''},{k:'est_unit',l:'Unidad del tiempo estimado',t:'select',o:[['h','Horas'],['d','Días'],['w','Semanas'],['m','Meses']],v:j.est_unit||'h'},{k:'days',l:'Días que se trabaja (si dura varios días)',t:'select',o:[['','Todos los días'],['1,2,3,4,5','Lunes a viernes (sin sábado ni domingo)'],['1,2,3,4,5,6','Lunes a sábado (sin domingo)']],v:j.days||''}];
+const jEnd=j=>j.end_date||j.date,onDay=(j,k)=>!!j.date&&k>=j.date&&k<=jEnd(j)&&(k===j.date||wkOk(j,k)),multi=j=>!!j.date&&!!j.end_date&&j.end_date>j.date;
 const dBetween=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
 const endT=(t,v)=>{if(!t||!v)return'';const [h,mi]=t.split(':').map(Number),e=Math.round(h*60+mi+v*60);return String(Math.floor(e/60)%24).padStart(2,'0')+':'+String(e%60).padStart(2,'0')};
 const jwhen=j=>{if(!j.date)return'Sin fecha';const f=d=>new Date(d+'T12:00').toLocaleDateString('es-US',{day:'numeric',month:'short'});
- if(multi(j))return `${f(j.date)} → ${f(j.end_date)} (${fest(j)})`;
+ if(multi(j))return `${f(j.date)} → ${f(j.end_date)} (${fest(j)})${j.days==='1,2,3,4,5'?' · Lun–Vie':j.days==='1,2,3,4,5,6'?' · Lun–Sáb':''}`;
  return fdate(j.date,j.time)+(j.est_unit==='h'&&j.est_value?(j.time?'–'+endT(j.time,j.est_value):'')+` (${fest(j)})`:j.est_value?` (${fest(j)})`:'')};
 const tmin=j=>{if(!j.time||j.est_unit!=='h'||!j.est_value||multi(j))return null;const [h,m]=j.time.split(':').map(Number);return[h*60+m,h*60+m+j.est_value*60]};
 const ACT=['estimado','agendado','proceso'];
@@ -566,7 +568,6 @@ function wJob(j){const ev=evOf(j.id),IC2={enroute:'🚗 En camino',start:'🟢 E
  ${ev.length?`<h2 class="wh">Mi registro</h2><div class="card">${ev.slice().reverse().map(e=>`<div class="ev">${IC2[e.type]||e.type}${(e.type==='finish'||e.type==='out')&&e.detail?' ('+fh(+e.detail)+')':''} · ${fdt(e.at)}</div>`).join('')}</div>`:''}`}
 function wMe(){const me=D.me||{},wk0=D.workers[0]||{},wp=(D.worker_pay||[]).filter(p=>!p.paid).reduce((s,p)=>s+p.amount,0),since=new Date();since.setDate(since.getDate()-7);const hrs=(D.jev||[]).filter(e=>e.type==='finish'&&e.detail&&(e.worker_id||null)===(me.worker_id||null)&&new Date(e.at.endsWith('Z')?e.at:e.at+'Z')>=since).reduce((s,e)=>s+(+e.detail||0),0);
  return `<div class="wme"><i>${esc((me.name||me.email||'?').trim().charAt(0).toUpperCase())}</i><b>${esc(me.name||me.email||'')}</b><span>${esc(wk0.skill||'Trabajador')} · ${esc(D.company.name||'')}</span></div>
- <div class="sum" style="grid-template-columns:repeat(2,1fr)"><div><small>Horas esta semana</small><b>${hrs?fh(hrs):'—'}</b></div><div><small>Pago pendiente</small><b>${money(wp)}</b></div></div>
  <div class="card"><div class="btns" style="flex-direction:column;align-items:stretch"><button class="btn g" data-act="tour">🧭 Ver guía de uso</button><button class="btn g" data-act="pushon">🔔 Activar avisos de nuevos trabajos</button><button class="btn g" data-act="chpw">🔒 Cambiar contraseña</button><a class="btn wout" href="/auth/logout">Cerrar sesión</a></div></div>`}
 
 function liveHtml(){const last={};(D.jev||[]).slice().sort((a,b)=>a.at.localeCompare(b.at)).forEach(e=>{if(['start','out','finish'].includes(e.type))last[e.job_id+'|'+(e.worker_id||'')]=e});const on=Object.values(last).filter(e=>e.type==='start');if(!on.length)return '';return `<div class="card live"><div class="t" style="font-size:15px">🟢 Ahora trabajando</div>${on.map(e=>{const j=jb(e.job_id),t=new Date(e.at.endsWith('Z')?e.at:e.at+'Z');return `<div class="kv tap" data-act="job" data-id="${e.job_id}"><span><b>${esc(e.by_name||'')}</b><br><span class="s">${j?esc(j.title):''} · desde ${t.toLocaleTimeString('es-US',{hour:'numeric',minute:'2-digit'})}</span></span><b>${fh((Date.now()-t)/36e5)}</b></div>`}).join('')}</div>`}
