@@ -189,7 +189,7 @@ async function boot(env,cid,me){
     q('select e.* from events e join quotes qq on qq.id=e.quote_id where qq.company_id=? order by e.at desc limit 300'),
     q('select * from notifications where company_id=? order by at desc limit 20'),
     q('select id,name,phone,email,address,license,color,logo,terms_en,terms_es,pay_info,pay_dow,website,insurance,tagline from companies where id=?'),q('select * from services where company_id=? order by name'),q('select * from worker_pay where company_id=? order by created_at'),q('select * from job_events where company_id=? order by at desc limit 1500')]);
-  const role=me.role||'owner',meo={email:me.email,name:me.name,role,worker_id:me.worker_id||null};
+  const role=me.role||'owner',tourSeen=!!(await env.DB.prepare('select 1 x from settings where k=?').bind('tour:'+me.id).first()),meo={email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:tourSeen};
   if(role==='worker'){
     const myJw=jw.filter(x=>x.worker_id===me.worker_id),ids=new Set(myJw.map(x=>x.job_id)),mj=jobs.filter(j=>ids.has(j.id)),cids=new Set(mj.map(j=>j.client_id)),c0=company[0]||{};
     return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:wpay.filter(p=>p.worker_id===me.worker_id),jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
@@ -677,6 +677,7 @@ async function api(req,env,ctx,u,me){
   if(t==='vapid')return J({key:(await vapid(env)).pub});
   if(t==='push'&&m==='POST'){await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
   if(t==='push-test'){await notify(env,ctx,u.origin,cid,'🔔 Prueba','Las notificaciones funcionan.','');return J({ok:1})}
+  if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
   if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
   if(t==='company'&&m==='PUT'){
