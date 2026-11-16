@@ -1,9 +1,11 @@
+// v3.1
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('push',e=>{
   e.waitUntil((async()=>{
     let n={title:'OPERIX',body:'Tienes una novedad',path:''};
-    try{const r=await fetch('/api/admin/notifications/latest',{credentials:'include'});if(r.ok){const j=await r.json();if(j&&j.title)n=j}}catch(_){}
+    try{const sub=await self.registration.pushManager.getSubscription();if(sub){const r=await fetch('/push/latest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});if(r.ok){const j=await r.json();if(j&&j.title)n=j}}}catch(_){}
+    if(n.body==='Tienes una novedad')try{const r=await fetch('/api/admin/notifications/latest',{credentials:'include'});if(r.ok){const j=await r.json();if(j&&j.title)n=j}}catch(_){}
     await self.registration.showNotification(n.title,{body:n.body,icon:'/m/icon.png',badge:'/m/icon.png',data:{path:n.path||''}});
   })());
 });

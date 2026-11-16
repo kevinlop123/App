@@ -43,7 +43,7 @@ label{font-size:13px;color:var(--mut);display:block;margin-top:10px}
 a.btn{display:inline-block;text-decoration:none}
 .x{background:none;border:0;color:#c62828;font-size:18px;cursor:pointer}
 .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.toast{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));background:#c62828;color:#fff;padding:12px;border-radius:10px;z-index:20;font-size:14px}
+.toast.ok{background:#15803d}.toast{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));background:#c62828;color:#fff;padding:12px;border-radius:10px;z-index:20;font-size:14px}
 .tl{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.6}
 .link{word-break:break-all;background:#f5f4f2;padding:10px;border-radius:8px;font-size:13px;margin-top:8px;user-select:all}
 
@@ -306,7 +306,7 @@ const money=n=>{n=Number(n||0);return (n<0?'−$':'$')+Math.abs(n).toLocaleStrin
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let D=null,tab='hoy',view=null,filter='todos',q='';
 async function api(m,p,b){const r=await fetch('/api/admin/'+p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});if(r.status===401){location.href='/login';return new Promise(()=>{})}let j={};try{j=await r.json()}catch(_){}if(!r.ok){const er=new Error(j.error||('Error '+r.status));er.detail=j.msg||'';throw er}return j}
-function toast(t){const e=$('#toast');e.innerHTML='<div class="toast">'+esc(t)+'</div>';setTimeout(()=>e.innerHTML='',4500)}
+function toast(t){const e=$('#toast');e.innerHTML='<div class="toast'+(/✅|registrado|Agregados|guardad/i.test(t)?' ok':'')+'">'+esc(t)+'</div>';setTimeout(()=>e.innerHTML='',4500)}
 async function load(){D=await api('GET','bootstrap');render();setTimeout(maybeTour,900)}
 let tourOn=false;
 const TOUR_OWNER=[
@@ -435,7 +435,6 @@ function render0(){
   ${dayJobs.map(j=>jobCard(j,selDay)).join('')||'<div class="empty">Nada agendado este día.</div>'}
   <div class="btns" style="margin-bottom:6px"><button class="btn sm g" data-act="newjob" data-date="${selDay}">+ Agendar en este día</button>${dayJobs.length?`<span class="s" style="align-self:center">${dayJobs.length} trabajo${dayJobs.length>1?'s':''}${dayHrs?' · '+(Math.round(dayHrs*10)/10)+' h estimadas':''}${dayTot?' · '+money(dayTot)+' en cotizaciones':''}</span>`:''}</div>
   ${undated.length?`<h2>Sin fecha</h2>${undated.map(jobCard).join('')}`:''}
-  ${D.notifs.length?`<h2>Novedades</h2>${D.notifs.slice(0,6).map(n=>`<div class="card tap" data-act="${n.path?'jobpath':'noop'}" data-id="${esc(n.path)}"><div class="t" style="font-size:14px">${esc(n.title)}</div><div class="s">${esc(n.body)} · ${fdt(n.at)}</div></div>`).join('')}`:''}
   <h2>Cotizaciones esperando respuesta</h2>${wait.map(jobCard).join('')||'<div class="empty">Ninguna.</div>'}
   <h2>Cobros pendientes</h2>${owed.map(jobCard).join('')||'<div class="empty">Nadie te debe.</div>'}`;
   fab.innerHTML='<button class="btn fab" data-act="newjob">+</button>';
@@ -610,8 +609,8 @@ const INV_ST={paid:['Pagada','#16a34a'],partial:['Pago parcial','#d97706'],overd
 const invPill=st=>{const x=INV_ST[st]||INV_ST.open;return `<span style="background:${x[1]}1a;color:${x[1]};border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700">${x[0]}</span>`};
 function invHtml(j){const v=invOf(j);
  if(!v)return curQ(j)?`<div class="s">Aún no hay factura de este trabajo.</div><div class="btns"><button class="btn sm" data-act="newinv">🧾 Crear factura</button></div>`:'<div class="s">Primero crea la cotización para poder facturar.</div>';
- return `<div class="kv"><span><b>${esc(v.num)}</b> ${invPill(v.status)}</span><b>${money(v.total)}</b></div><div class="kv"><span>Vence</span><span>${esc(v.due_at||'')}</span></div>${v.paid>0?`<div class="kv"><span>Pagado</span><span>${money(v.paid)}</span></div>`:''}<div class="kv"><span>Saldo</span><b class="${v.bal>0?'red':'grn'}">${money(v.bal)}</b></div>${v.viewed_at?'<div class="s">👀 El cliente ya la abrió.</div>':''}
- <div class="btns"><button class="btn sm" data-act="invpdf" data-id="${v.id}">📄 PDF</button><button class="btn sm g" data-act="invsend" data-id="${v.id}">📲 Enviar al cliente</button><button class="btn sm g" data-act="invedit" data-id="${v.id}">✏️ Editar</button><button class="btn sm g" style="color:#c62828" data-act="invvoid" data-id="${v.id}">Anular</button></div>`}
+ return `<div class="kv"><span><b>${esc(v.num)}</b> ${invPill(v.status)}</span><b>${money(v.total)}</b></div><div class="kv"><span>Vence</span><span>${esc(v.due_at||'')}</span></div>${v.paid>0?`<div class="kv"><span>Pagado</span><span>${money(v.paid)}</span></div>`:''}<div class="kv"><span>Saldo</span><b class="${v.bal>0?'red':'grn'}">${money(v.bal)}</b></div>${D.payments.filter(p=>p.job_id===v.job_id).map(p=>`<div class="kv"><span class="s">💵 ${esc(p.method||'Pago')} · ${esc(p.paid_at||'')}</span><span class="s">${money(p.amount)} <button class="x" data-act="delpay" data-id="${p.id}">×</button></span></div>`).join('')}${v.viewed_at?'<div class="s">👀 El cliente ya la abrió.</div>':''}
+ <div class="btns">${v.bal>0.005?`<button class="btn sm" data-act="invpay" data-id="${v.id}">💵 Registrar pago</button>`:''}<button class="btn sm g" data-act="invpdf" data-id="${v.id}">📄 PDF</button><button class="btn sm g" data-act="invsend" data-id="${v.id}">📲 Enviar al cliente</button><button class="btn sm g" data-act="invedit" data-id="${v.id}">✏️ Editar</button><button class="btn sm g" style="color:#c62828" data-act="invvoid" data-id="${v.id}">Anular</button></div>`}
 function overdueHtml(){if(!INV.length)return '';const o=INV.filter(i=>i.status==='overdue');if(!o.length)return '';return `<div id="ovd" class="card"><div class="t">⏰ Facturas vencidas</div>${o.map(i=>`<div class="kv tap" data-act="job" data-id="${i.job_id}"><span>${esc(i.num)} · ${esc(i.client||'')}</span><b class="red">${money(i.bal)}</b></div>`).join('')}</div>`}
 let AI_MODEL='',AI_PROV='',AI_PROMPT='',AI_ON=false,AI_LOADED=false;async function loadAI(){AI_LOADED=true;try{{const st=await api('GET','ai/status');AI_ON=st.on;AI_PROMPT=st.prompt||'';AI_MODEL=st.model||'';AI_PROV=st.provider||''}}catch(e){}orb()}
 const aiErr=e=>toast(({ai_off:'Primero pon tu llave de IA en Empresa → Asistente IA.',ai_limit:'Demasiadas consultas de IA esta hora. Espera un rato.',ai_failed:'La IA no pudo responder: '+(/incorrect api key|invalid_api_key|invalid x-api-key|authentication/i.test(e.detail||'')?'la llave es inválida o fue revocada. Pega una llave nueva.':/quota|billing|credit/i.test(e.detail||'')?'tu cuenta de IA no tiene saldo. Agrega crédito en tu cuenta de OpenAI.':(e.detail||'sin detalle (revisa tu internet)')),locked:'La cotización ya fue enviada.',bad_photo:'La foto no es válida o es muy grande.'})[e.message]||('Error: '+e.message));
@@ -829,8 +828,9 @@ document.addEventListener('click',e=>{
  else if(a==='aichat'){showChat(x.id);return}
  else if(a==='closenow'){$('#sheet').innerHTML='';return}
  else if(a==='delmat'){go(()=>api('DELETE','materials/'+id));return}
- else if(a==='addpay')return form('Registrar pago',[{k:'amount',l:'Monto ($)',t:'number',req:1,v:String(Math.max(0,tot(j)-paid(j)))},{k:'method',l:'Método',t:'select',o:['Efectivo','Cheque','Zelle','Tarjeta'].map(m=>[m,m])}],async v=>{await api('POST','payments',{job_id:j.id,amount:+v.amount||0,method:v.method,paid_at:iso(new Date())});if(paid(j)+(+v.amount||0)>=tot(j)&&tot(j)>0)await api('PUT','jobs/'+j.id,{status:'cobrado'})});
- else if(a==='delpay'){go(()=>api('DELETE','payments/'+id));return}
+ else if(a==='invpay'){const iv=INV.find(x=>x.id===el.dataset.id),jj=jb(iv.job_id);return form('Registrar pago · '+iv.num,[{k:'amount',l:'Monto recibido ($)',t:'number',req:1,v:String(Math.max(0,+iv.bal||0))},{k:'method',l:'¿Cómo pagó?',t:'select',o:['Zelle','Tarjeta','Cheque','Efectivo','Transferencia','Otro'].map(m=>[m,m])},{k:'ref',l:'Nº de cheque o referencia (opcional)'},{k:'paid_at',l:'Fecha del pago',t:'date',v:iso(new Date())}],async v=>{const amt=+v.amount||0;if(amt<=0){toast('Pon el monto recibido.');return}await api('POST','payments',{job_id:iv.job_id,amount:amt,method:v.method+(v.ref?' #'+v.ref:''),paid_at:v.paid_at||iso(new Date())});if(amt>=iv.bal-0.005&&jj&&jj.status!=='cobrado')await api('PUT','jobs/'+iv.job_id,{status:'cobrado'});loadInv();toast(amt>=iv.bal-0.005?'Factura pagada ✅':'Pago registrado.')},'Guardar pago')}
+ else if(a==='addpay')return form('Registrar pago',[{k:'amount',l:'Monto recibido ($)',t:'number',req:1,v:String(Math.max(0,+tot(j)-paid(j)||0))},{k:'method',l:'¿Cómo pagó?',t:'select',o:['Zelle','Tarjeta','Cheque','Efectivo','Transferencia','Otro'].map(m=>[m,m])},{k:'ref',l:'Nº de cheque o referencia (opcional)'},{k:'paid_at',l:'Fecha del pago',t:'date',v:iso(new Date())}],async v=>{await api('POST','payments',{job_id:j.id,amount:+v.amount||0,method:v.method+(v.ref?' #'+v.ref:''),paid_at:v.paid_at||iso(new Date())});if(paid(j)+(+v.amount||0)>=tot(j)&&tot(j)>0)await api('PUT','jobs/'+j.id,{status:'cobrado'})});
+ else if(a==='delpay'){go(async()=>{await api('DELETE','payments/'+id);loadInv()});return}
  else if(a==='deljob')return form('¿Eliminar este trabajo y su cotización?',[{k:'x',l:'Toca Eliminar para confirmar'}],async()=>{await api('DELETE','jobs/'+j.id);view=null},'Eliminar');
  else return;
  render()});

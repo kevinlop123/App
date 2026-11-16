@@ -1003,6 +1003,7 @@ async function handle(req,env,ctx){
     if(p==='/auth/forgot'&&m==='POST')return await doForgot(req,env,u,ctx);
     if(p==='/reset'&&m==='GET'){const t=u.searchParams.get('t');return (await resetUser(env,t))?simplePage('Nueva contraseña',`<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${esc(t)}"><label>Nueva contraseña (mínimo 8)</label><input name="password" type="password" minlength="8" required autocomplete="new-password"><button class="go">Guardar</button></form>`):simplePage('Enlace vencido',`<p>Este enlace ya no es válido.</p><p><a href="/forgot">Pedir otro</a></p>`)}
     if(p==='/auth/reset'&&m==='POST')return await doReset(req,env);
+    if(p==='/push/latest'&&m==='POST'){const b=await req.json().catch(()=>({})),ep=String(b.endpoint||'');if(!ep||ep.length>800)return J({});const sub=await env.DB.prepare('select company_id from push_subs where endpoint=?').bind(ep).first();if(!sub)return J({});const n=await env.DB.prepare('select title,body,path from notifications where company_id=? order by at desc limit 1').bind(sub.company_id).first();return J(n||{})}
     if(p==='/auth/login'&&m==='POST')return await doLogin(req,env,u);
     if(p==='/auth/signup'&&m==='POST')return await doSignup(req,env,u);
     if(p==='/terms'&&m==='GET')return TERMS_PAGE();
