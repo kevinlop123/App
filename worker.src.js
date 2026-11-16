@@ -677,6 +677,7 @@ async function api(req,env,ctx,u,me){
   if(t==='vapid')return J({key:(await vapid(env)).pub});
   if(t==='push'&&m==='POST'){await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
   if(t==='push-test'){await notify(env,ctx,u.origin,cid,'🔔 Prueba','Las notificaciones funcionan.','');return J({ok:1})}
+  if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
   if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
   if(t==='company'&&m==='PUT'){
     const ks=['name','phone','email','address','license','color','logo','terms_en','terms_es','pay_info','pay_dow','website','insurance','tagline'].filter(k=>body[k]!==undefined);
