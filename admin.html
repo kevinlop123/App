@@ -695,7 +695,7 @@ function showChat(qid){if(!AI_ON){showAiKey();return}if(CH.qid!==qid){CH={qid,ms
   <textarea id="ci" rows="2" placeholder="Escribe aquí…"></textarea><div class="btns"><button class="btn" id="cs">Enviar</button><button class="btn g" id="cl">Cerrar</button></div>`;
  const draw=()=>{sheet(body());$('#cl').onclick=()=>$('#sheet').innerHTML='';const cm=$('#cm');cm.scrollTop=cm.scrollHeight;
   $('#cs').onclick=async()=>{const t=$('#ci').value.trim();if(!t)return;CH.msgs.push({role:'user',content:t});CH.prop=null;draw();$('#cs').disabled=true;$('#cs').textContent='Pensando…';
-   try{const r=await api('POST','ai/quote',{quote_id:qid,messages:CH.msgs});CH.msgs.push({role:'assistant',content:r.reply||'(sin respuesta)'});if(r.items)CH.prop={items:r.items,discount:r.discount}}catch(e){CH.msgs.pop();aiErr(e)}draw()};
+   try{const r=await api('POST','ai/quote',{quote_id:qid,messages:CH.msgs});CH.msgs.push({role:'assistant',content:r.reply||'(sin respuesta)'});if(r.items&&r.items.length)CH.prop={items:r.items,discount:r.discount}}catch(e){CH.msgs.pop();aiErr(e)}draw()};
   if($('#cap'))$('#cap').onclick=async()=>{const p=CH.prop;try{const b={items:p.items};if(p.discount!=null)b.discount=p.discount;await api('PUT','quotes/'+qid,b);await load();CH.prop=null;CH.msgs.push({role:'assistant',content:'✅ Cambios aplicados a la cotización.'});draw()}catch(e){aiErr(e)}};
   if($('#cdis'))$('#cdis').onclick=()=>{CH.prop=null;draw()}};
  draw()}
