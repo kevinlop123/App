@@ -1,0 +1,16 @@
+import fs from 'fs';
+const B='http://127.0.0.1:47998',sid=fs.readFileSync('/tmp/sid','utf8').trim();
+const H={cookie:'lt=t; '+sid,origin:B,'content-type':'application/json'};
+const R=async(m,p,b)=>{const r=await fetch(B+'/api/admin/'+p,{method:m,headers:H,body:b?JSON.stringify(b):undefined});return {s:r.status,b:await r.json().catch(()=>null),r}};
+const bo=(await R('GET','bootstrap')).b;
+const jq=bo.quotes.find(q=>q.status!=='draft')||bo.quotes[0];console.log('quote',jq&&jq.status,jq&&jq.job_id);
+const j=jq.job_id;
+let c=await R('POST','invoices',{job_id:j,due_days:10,notes:'Gracias por su preferencia'});console.log('create',c.s,c.b);
+c=await R('POST','invoices',{job_id:j});console.log('create2',c.s,c.b);
+const l=await R('GET','invoices');console.log('list',l.s,JSON.stringify(l.b.map(x=>({n:x.num,t:x.total,p:x.paid,b:x.bal,s:x.status,due:x.due_at}))));
+const id=l.b[0].id,tk=l.b[0].token;
+const pdf=await fetch(B+'/api/admin/invoices/'+id+'/pdf',{headers:H});console.log('pdf',pdf.status,pdf.headers.get('content-type'),(await pdf.arrayBuffer()).byteLength);fs.writeFileSync('/tmp/inv.pdf',Buffer.from(await (await fetch(B+'/api/admin/invoices/'+id+'/pdf',{headers:H})).arrayBuffer()));
+const pg=await fetch(B+'/i/'+tk,{headers:{cookie:'lt=t','user-agent':'Mozilla/5.0 Chrome'}});const h=await pg.text();console.log('page',pg.status,h.includes('INV-'),h.slice(h.indexOf('<h1>'),h.indexOf('<h1>')+60));
+const pp=await fetch(B+'/i/'+tk+'/pdf',{headers:{cookie:'lt=t'}});console.log('pubpdf',pp.status);
+console.log('void',(await R('PUT','invoices/'+id,{status:'void'})).s,(await R('GET','invoices')).b[0].status);
+console.log('badjob',(await R('POST','invoices',{job_id:'zzz'})).s);

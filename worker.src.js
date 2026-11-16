@@ -1,0 +1,1016 @@
+// OPERIX – plataforma de gestión para negocios de servicios (Cloudflare Worker + D1, multiempresa)
+import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
+const ADMIN_HTML=__ADMIN_HTML__;
+const LANDING_HTML=__LANDING_HTML__;
+const SW_JS=__SW_JS__;
+const ICON_B64=__ICON_B64__;
+const BRAND='OPERIX';
+const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','cache-control':'no-store',...h}});
+const HT=(h,s=200,x={})=>new Response(h,{status:s,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex',...x}});
+const uid=()=>crypto.randomUUID().replace(/-/g,'').slice(0,12);
+const now=()=>new Date().toISOString();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+function b64uEnc(buf){let s='';new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64uDec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const r=atob(s);return Uint8Array.from(r,c=>c.charCodeAt(0))}
+const tok=()=>b64uEnc(crypto.getRandomValues(new Uint8Array(18)));
+const list=s=>(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+const enc=new TextEncoder();
+const TERMS_EN='Payment is due upon completion of the work. Price includes labor and materials as described. Any change to the scope of work may change the price.';
+const TERMS_ES='El pago se realiza al terminar el trabajo. El precio incluye mano de obra y materiales según el detalle. Cualquier cambio al trabajo puede cambiar el precio.';
+const hexOk=c=>/^#[0-9a-fA-F]{6}$/.test(c||'');
+
+// ---------- Cuentas y sesiones ----------
+async function hashPw(pw,salt){const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return b64uEnc(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:b64uDec(salt),iterations:100000},k,256))}
+const sha=async s=>b64uEnc(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+function safeEq(a,b){if(a.length!==b.length)return false;let r=0;for(let i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0}
+async function newSession(env,u,https){
+  const t=tok()+tok();
+  await env.DB.prepare('insert into sessions(id,user_id,company_id,expires) values(?,?,?,?)').bind(await sha(t),u.id,u.company_id,Date.now()+30*864e5).run();
+  return `sid=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${https?'; Secure':''}`;
+}
+async function getUser(req,env){
+  const m=(req.headers.get('cookie')||'').match(/(?:^|;\s*)sid=([\w-]+)/);if(!m)return null;
+  const s=await env.DB.prepare('select s.expires,u.id,u.email,u.name,u.company_id,u.role,u.worker_id from sessions s join users u on u.id=s.user_id where s.id=?').bind(await sha(m[1])).first();
+  return(!s||s.expires<Date.now())?null:s;
+}
+const loginPage=(err,tab,env)=>`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${BRAND}</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B1220;font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:16px}
+.c{background:#fff;border-radius:18px;padding:26px;width:100%;max-width:380px}h1{margin:0;font-size:26px;letter-spacing:.04em;color:#0B1220}h1 b{color:#2563EB}.s{color:#64748b;font-size:13px;margin:4px 0 16px}
+.t{display:flex;gap:6px;margin-bottom:12px}.t button{flex:1;border:0;background:#eef2ff;border-radius:10px;padding:10px;font-weight:700;color:#2563EB;cursor:pointer}.t button.on{background:#2563EB;color:#fff}
+label{display:block;font-size:13px;color:#64748b;margin-top:10px}input{width:100%;padding:12px;font-size:16px;border:1px solid #d6dbe6;border-radius:10px;margin-top:4px}
+.go{width:100%;margin-top:16px;padding:13px;background:#2563EB;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer}.e{background:#fdecea;color:#b3261e;padding:10px;border-radius:10px;font-size:14px;margin-bottom:10px}form{display:none}form.on{display:block}</style></head><body><div class="c">
+<img src="/m/icon.png" alt="" style="width:64px;height:64px;border-radius:16px;display:block;margin:0 auto 10px"><h1><b>OPERIX</b></h1><div class="s">Run Everything Smarter.</div>
+<div class="t"><button id="b1" class="${tab==='signup'?'':'on'}" type="button">Entrar</button><button id="b2" class="${tab==='signup'?'on':''}" type="button">Crear cuenta</button></div>
+${err?`<div class="e">${esc(err)}</div>`:''}
+<form id="f1" method="post" action="/auth/login" class="${tab==='signup'?'':'on'}"><label>Correo</label><input name="email" type="email" required autocomplete="email"><label>Contraseña</label><input name="password" type="password" required autocomplete="current-password"><button class="go">Entrar</button><p style="text-align:center;margin-top:12px;font-size:13px"><a href="/forgot" style="color:#2563EB">¿Olvidaste tu contraseña?</a></p></form>
+<form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80"><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name"><label>Correo</label><input name="email" type="email" required autocomplete="email"><label>Contraseña (mínimo 8 caracteres)</label><input name="password" type="password" required minlength="8" autocomplete="new-password">${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="agree" required style="width:auto;margin:3px 0 0">Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></label><button class="go">Crear cuenta</button></form>
+</div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2)</script></body></html>`;
+async function doSignup(req,env,u){
+  const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase(),pw=String(f.get('password')||''),company=String(f.get('company')||'').trim().slice(0,80),name=String(f.get('name')||'').trim().slice(0,80);
+  const bad=m=>HT(loginPage(m,'signup',env),400);
+  if(await rlBlocked(env,'s:i:'+clientIp(req),10,36e5))return HT(loginPage('Demasiados registros desde esta conexión. Inténtalo más tarde.','signup',env),429);
+  if(!f.get('agree'))return bad('Debes aceptar los términos y la política de privacidad.');
+  await rlHit(env,'s:i:'+clientIp(req),36e5);
+  if(env.SIGNUP_CODE&&!safeEq(String(f.get('code')||''),String(env.SIGNUP_CODE)))return bad('Código de invitación incorrecto.');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return bad('Correo no válido.');
+  if(pw.length<8)return bad('La contraseña debe tener al menos 8 caracteres.');
+  if(!company||!name)return bad('Completa todos los campos.');
+  if(await env.DB.prepare('select 1 x from users where email=?').bind(email).first())return bad('Ese correo ya tiene una cuenta.');
+  const cid=uid(),id=uid(),salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.batch([
+    env.DB.prepare('insert into companies(id,name,email,terms_en,terms_es) values(?,?,?,?,?)').bind(cid,company,email,TERMS_EN,TERMS_ES),
+    env.DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt) values(?,?,?,?,?,?)').bind(id,cid,email,name,await hashPw(pw,salt),salt)]);
+  return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,{id,company_id:cid},u.protocol==='https:')}});
+}
+
+async function rlBlocked(env,k,max,win){const r=await env.DB.prepare('select n,t from rate where k=?').bind(k).first();return !!r&&Date.now()-r.t<win&&r.n>=max}
+async function rlHit(env,k,win){const r=await env.DB.prepare('select n,t from rate where k=?').bind(k).first();
+  if(!r||Date.now()-r.t>=win)await env.DB.prepare('insert or replace into rate(k,n,t) values(?,1,?)').bind(k,Date.now()).run();else await env.DB.prepare('update rate set n=n+1 where k=?').bind(k).run()}
+const clientIp=req=>(req.headers.get('cf-connecting-ip')||'local').slice(0,45);
+const LEGAL_CSS=`*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:#1b2233;font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif}.w{max-width:760px;margin:0 auto;padding:28px 18px 60px}h1{font-size:28px;margin:8px 0 4px}h2{font-size:18px;margin:26px 0 6px}p,li{color:#374151}a{color:#2563EB}.top{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.06em;color:#0B1220}.top img{width:34px;height:34px;border-radius:9px}.sm{color:#6b7280;font-size:13px}hr{border:0;border-top:1px solid #e5e7eb;margin:30px 0}`;
+const legalPage=(title,es,en)=>HT(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} – ${BRAND}</title><style>${LEGAL_CSS}</style></head><body><div class="w"><a class="top" href="/" style="text-decoration:none"><img src="/m/icon.png" alt="">OPERIX</a>${es}<hr>${en}<p class="sm">Última actualización / Last updated: 2026-11-14</p></div></body></html>`);
+const TERMS_PAGE=()=>legalPage('Términos de uso',`<h1>Términos de uso</h1>
+<h2>1. El servicio</h2><p>OPERIX es una herramienta de gestión para negocios de servicios: clientes, trabajos, cotizaciones, pagos y equipo. Está en acceso anticipado y se ofrece sin costo por ahora; podemos introducir planes de pago con aviso previo.</p>
+<h2>2. Tu cuenta</h2><p>Eres responsable de mantener segura tu contraseña y de la actividad de los usuarios que agregues a tu empresa. Debes darnos información verdadera.</p>
+<h2>3. Tus datos y tus clientes</h2><p>Los datos que guardas (clientes, cotizaciones, fotos, pagos) son tuyos. Eres responsable de tener permiso para guardarlos y de contactar a tus clientes de forma legal, incluyendo mensajes de texto o WhatsApp.</p>
+<h2>4. Cotizaciones y pagos</h2><p>OPERIX solo facilita crear y enviar cotizaciones y llevar el registro de pagos. El acuerdo de trabajo y el cobro son entre tú y tu cliente. No procesamos pagos ni somos parte de esa relación.</p>
+<h2>5. Uso aceptable</h2><p>No uses el servicio para fraude, spam, contenido ilegal ni para intentar acceder a datos de otras empresas.</p>
+<h2>6. Disponibilidad</h2><p>Hacemos nuestro mejor esfuerzo, pero el servicio se ofrece "tal cual", sin garantía de funcionamiento continuo. Te recomendamos exportar tus datos con regularidad.</p>
+<h2>7. Cancelación</h2><p>Puedes dejar de usar el servicio cuando quieras y pedir que eliminemos tu cuenta y tus datos. Podemos suspender cuentas que incumplan estos términos.</p>
+<h2>8. Contacto</h2><p>Para preguntas escribe al correo de soporte indicado en la aplicación.</p>`,`<h1>Terms of use</h1>
+<p>OPERIX is a management tool for service businesses (clients, jobs, estimates, payments, team). It is in early access and free for now; paid plans may be introduced with notice.</p>
+<p><b>Your account.</b> You are responsible for your password and for the users you add. Provide accurate information.</p>
+<p><b>Your data and clients.</b> The data you store is yours. You are responsible for having permission to store it and for contacting your clients lawfully, including text and WhatsApp messages.</p>
+<p><b>Estimates and payments.</b> OPERIX only helps you create and send estimates and keep payment records. The work agreement and payment are between you and your client; we do not process payments.</p>
+<p><b>Acceptable use.</b> No fraud, spam, illegal content, or attempts to access other companies' data.</p>
+<p><b>Availability.</b> The service is provided "as is" without guarantee of uninterrupted operation. Export your data regularly.</p>
+<p><b>Cancellation.</b> You may stop using the service at any time and ask us to delete your account and data. We may suspend accounts that violate these terms.</p>`);
+const PRIVACY_PAGE=()=>legalPage('Política de privacidad',`<h1>Política de privacidad</h1>
+<h2>Qué guardamos</h2><p>Datos de tu cuenta (nombre, correo, contraseña cifrada), de tu empresa (nombre, logo, dirección, teléfono) y los que tú registras: clientes, trabajos, fotos, cotizaciones, pagos y trabajadores.</p>
+<h2>Para qué lo usamos</h2><p>Solo para prestarte el servicio: mostrar tus datos, generar cotizaciones y PDF, y enviarte avisos. No vendemos tus datos ni los de tus clientes ni los usamos para publicidad.</p>
+<h2>Cotizaciones públicas</h2><p>Cada cotización tiene un enlace privado que solo ve quien lo recibe. Registramos cuándo se abre y la respuesta (aceptar o rechazar, firma escrita, fecha y dirección IP) como constancia.</p>
+<h2>Con quién se comparte</h2><p>Con proveedores necesarios para operar (alojamiento, correo electrónico). Cada empresa solo puede ver sus propios datos.</p>
+<h2>Seguridad</h2><p>Las contraseñas se guardan cifradas, las sesiones usan cookies protegidas y limitamos los intentos de acceso.</p>
+<h2>Tus derechos</h2><p>Puedes pedir una copia de tus datos o que los eliminemos escribiendo al correo de soporte.</p>`,`<h1>Privacy policy</h1>
+<p><b>What we store.</b> Account data (name, email, hashed password), company data (name, logo, address, phone) and what you enter: clients, jobs, photos, estimates, payments and workers.</p>
+<p><b>How we use it.</b> Only to provide the service. We do not sell your data or your clients' data and do not use it for advertising.</p>
+<p><b>Public estimates.</b> Each estimate has a private link seen only by whoever receives it. We record when it is opened and the response (accept/decline, typed signature, date and IP address) as proof.</p>
+<p><b>Sharing.</b> Only with providers needed to operate (hosting, email). Each company can see only its own data.</p>
+<p><b>Security.</b> Passwords are hashed, sessions use protected cookies and login attempts are limited.</p>
+<p><b>Your rights.</b> You can request a copy of your data or its deletion by contacting support.</p>`);
+async function doLogin(req,env,u){
+  const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase(),pw=String(f.get('password')||'');
+  const ip=clientIp(req),W15=9e5;
+  if(await rlBlocked(env,'l:ei:'+email+':'+ip,5,W15)||await rlBlocked(env,'l:e:'+email,20,W15)||await rlBlocked(env,'l:i:'+ip,30,W15))return HT(loginPage('Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.','login',env),429);
+  const r=await env.DB.prepare('select * from users where email=?').bind(email).first();
+  const ok=r?safeEq(await hashPw(pw,r.salt),r.pw_hash):(await hashPw(pw,'AAAAAAAAAAAAAAAAAAAAAA'),false);
+  if(!ok){await rlHit(env,'l:ei:'+email+':'+ip,W15);await rlHit(env,'l:e:'+email,W15);await rlHit(env,'l:i:'+ip,W15);return HT(loginPage('Correo o contraseña incorrectos.','login',env),401)}
+  await env.DB.prepare('delete from rate where k in (?,?)').bind('l:e:'+email,'l:ei:'+email+':'+ip).run();
+  return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,r,u.protocol==='https:')}});
+}
+
+const simplePage=(title,inner)=>HT(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${BRAND}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B1220;font-family:system-ui,sans-serif;padding:16px}.c{background:#fff;border-radius:18px;padding:26px;width:100%;max-width:380px}h1{margin:0 0 12px;font-size:22px;color:#0B1220}p{color:#64748b;font-size:14px;line-height:1.5}label{display:block;font-size:13px;color:#64748b;margin-top:10px}input{width:100%;padding:12px;font-size:16px;border:1px solid #d6dbe6;border-radius:10px;margin-top:4px}.go{width:100%;margin-top:16px;padding:13px;background:#2563EB;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer}a{color:#2563EB}.lk{word-break:break-all;background:#f1f5f9;padding:10px;border-radius:8px;font-size:12px;margin-top:10px}</style></head><body><div class="c"><h1>${title}</h1>${inner}</div></body></html>`);
+async function doForgot(req,env,u,ctx){
+  if(await rlBlocked(env,'f:i:'+clientIp(req),10,36e5))return simplePage('Demasiados intentos','<p>Espera un rato e inténtalo de nuevo.</p>');await rlHit(env,'f:i:'+clientIp(req),36e5);
+  const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase();
+  const usr=await env.DB.prepare('select id from users where email=?').bind(email).first();let link='';
+  if(usr){
+    const t=tok()+tok();await env.DB.prepare('delete from resets where user_id=?').bind(usr.id).run();
+    await env.DB.prepare('insert into resets(token_hash,user_id,expires) values(?,?,?)').bind(await sha(t),usr.id,Date.now()+36e5).run();
+    link=u.origin+'/reset?t='+t;
+    ctx.waitUntil(mail(env,email,'Restablecer contraseña – '+BRAND,`<p style="font:16px system-ui">Para elegir una nueva contraseña abre este enlace (vale 1 hora):</p><p><a href="${link}">Restablecer contraseña</a></p><p style="color:#777;font-size:13px">Si no lo pediste, ignora este correo.</p>`));
+  }
+  return simplePage('Revisa tu correo',`<p>Si ese correo tiene una cuenta, te enviamos un enlace para restablecer la contraseña. Vale 1 hora.</p>${env.DEMO_RESET==='1'&&link?`<p style="margin-top:12px"><b>Modo prueba local</b> (no hay correo configurado): usa este enlace.</p><div class="lk"><a href="${esc(link)}">${esc(link)}</a></div>`:''}<p style="margin-top:14px"><a href="/login">Volver a entrar</a></p>`);
+}
+async function resetUser(env,t){const r=await env.DB.prepare('select user_id,expires from resets where token_hash=?').bind(await sha(String(t||''))).first();return(!r||r.expires<Date.now())?null:r}
+async function doReset(req,env){
+  const f=await req.formData(),t=String(f.get('t')||''),pw=String(f.get('password')||'');
+  const r=await resetUser(env,t);if(!r)return simplePage('Enlace vencido',`<p>Este enlace ya no es válido.</p><p><a href="/forgot">Pedir otro</a></p>`);
+  if(pw.length<8)return simplePage('Nueva contraseña',`<p style="color:#b3261e">La contraseña debe tener al menos 8 caracteres.</p><form method="post" action="/auth/reset"><input type="hidden" name="t" value="${esc(t)}"><label>Nueva contraseña</label><input name="password" type="password" minlength="8" required><button class="go">Guardar</button></form>`);
+  const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.batch([env.DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,r.user_id),env.DB.prepare('delete from sessions where user_id=?').bind(r.user_id),env.DB.prepare('delete from resets where user_id=?').bind(r.user_id)]);
+  return new Response(null,{status:302,headers:{location:'/login'}});
+}
+
+// ---------- Correo (Resend) ----------
+async function mail(env,to,subject,html,replyTo,fromName){
+  if(!env.RESEND_API_KEY||!env.MAIL_FROM)return false;
+  const from=fromName?`${fromName.replace(/[<>"]/g,'')} via ${BRAND} <${(env.MAIL_FROM.match(/<(.+)>/)||[0,env.MAIL_FROM])[1]}>`:env.MAIL_FROM;
+  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from,to:[].concat(to),subject,html,reply_to:replyTo||undefined})});
+  return r.ok;
+}
+
+// ---------- Push (Web Push con VAPID, sin payload) ----------
+async function vapid(env){
+  const r=await env.DB.prepare("select v from settings where k='vapid'").first();
+  if(r)return JSON.parse(r.v);
+  const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const v={priv:await crypto.subtle.exportKey('jwk',kp.privateKey),pub:b64uEnc(await crypto.subtle.exportKey('raw',kp.publicKey))};
+  await env.DB.prepare("insert or ignore into settings(k,v) values('vapid',?)").bind(JSON.stringify(v)).run();
+  return JSON.parse((await env.DB.prepare("select v from settings where k='vapid'").first()).v);
+}
+async function pushAll(env,cid){
+  const subs=(await env.DB.prepare('select * from push_subs where company_id=?').bind(cid).all()).results;if(!subs.length)return;
+  const v=await vapid(env);
+  const key=await crypto.subtle.importKey('jwk',v.priv,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const e64=o=>b64uEnc(enc.encode(JSON.stringify(o)));
+  await Promise.all(subs.map(async s=>{
+    try{
+      const head=e64({typ:'JWT',alg:'ES256'})+'.'+e64({aud:new URL(s.endpoint).origin,exp:Math.floor(Date.now()/1000)+43200,sub:'mailto:'+(s.email||'admin@example.com')});
+      const sig=b64uEnc(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(head)));
+      const r=await fetch(s.endpoint,{method:'POST',headers:{TTL:'86400',Urgency:'high',Authorization:`vapid t=${head}.${sig}, k=${v.pub}`}});
+      if(r.status===404||r.status===410)await env.DB.prepare('delete from push_subs where endpoint=?').bind(s.endpoint).run();
+    }catch(e){}
+  }));
+}
+async function notify(env,ctx,origin,cid,title,body,path){
+  await env.DB.prepare('insert into notifications(id,company_id,title,body,path,at) values(?,?,?,?,?,?)').bind(uid(),cid,title,body,path,now()).run();
+  const to=(await env.DB.prepare('select email from users where company_id=?').bind(cid).all()).results.map(r=>r.email);
+  ctx.waitUntil(Promise.all([
+    to.length?mail(env,to,title,`<p style="font:16px system-ui">${esc(body)}</p><p><a href="${origin}/admin#${path}">Abrir en ${BRAND}</a></p>`):0,
+    pushAll(env,cid)
+  ]));
+}
+
+// ---------- Datos ----------
+const TD={clients:['name','phone','email','address','source','notes','lang','access','equip','prev'],workers:['name','phone','skill','pay_rate','pay_type'],services:['name','price'],jobs:['client_id','title','status','date','time','notes','est_value','est_unit','end_date','close_note']};
+const TC={materials:['job_id','description','cost','vendor','bought_at'],payments:['job_id','amount','method','paid_at']};
+async function boot(env,cid,me){
+  const q=(s)=>env.DB.prepare(s).bind(cid).all().then(r=>r.results);
+  const [clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,company,services,wpay,jev]=await Promise.all([
+    q('select * from clients where company_id=? order by name'),q('select * from workers where company_id=? order by name'),q('select * from jobs where company_id=?'),
+    q('select jw.* from job_workers jw join jobs j on j.id=jw.job_id where j.company_id=?'),
+    q('select id,job_id,version,token,status,lang,terms,message,valid_until,discount,show_photos,sent_at,viewed_at,responded_at,signed_name,decline_reason from quotes where company_id=?'),
+    q('select qi.* from quote_items qi join quotes qq on qq.id=qi.quote_id where qq.company_id=? order by qi.sort'),
+    q('select m.*,(select count(*) from mat_receipts r where r.material_id=m.id) rc from materials m join jobs j on j.id=m.job_id where j.company_id=?'),
+    q('select p.* from payments p join jobs j on j.id=p.job_id where j.company_id=?'),
+    q('select e.* from events e join quotes qq on qq.id=e.quote_id where qq.company_id=? order by e.at desc limit 300'),
+    q('select * from notifications where company_id=? order by at desc limit 20'),
+    q('select id,name,phone,email,address,license,color,logo,terms_en,terms_es,pay_info,pay_dow,website,insurance,tagline from companies where id=?'),q('select * from services where company_id=? order by name'),q('select * from worker_pay where company_id=? order by created_at'),q('select * from job_events where company_id=? order by at desc limit 1500')]);
+  const role=me.role||'owner',meo={email:me.email,name:me.name,role,worker_id:me.worker_id||null};
+  if(role==='worker'){
+    const myJw=jw.filter(x=>x.worker_id===me.worker_id),ids=new Set(myJw.map(x=>x.job_id)),mj=jobs.filter(j=>ids.has(j.id)),cids=new Set(mj.map(j=>j.client_id)),c0=company[0]||{};
+    return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:wpay.filter(p=>p.worker_id===me.worker_id),jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
+  return{clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,services,worker_pay:wpay,jev,company:company[0]||{},me:meo};
+}
+const money0=n=>Math.max(0,Math.min(1e7,Number(n)||0));
+const quoteItemsStmts=(env,qid,items)=>[env.DB.prepare('delete from quote_items where quote_id=?').bind(qid),...(Array.isArray(items)?items:[]).filter(i=>i&&typeof i==='object'&&i.description&&typeof i.description!=='object').slice(0,100).map((i,n)=>env.DB.prepare('insert into quote_items(id,quote_id,description,qty,price,sort,detail,optional,selected,disc) values(?,?,?,?,?,?,?,?,?,?)').bind(uid(),qid,String(i.description).slice(0,300),Math.min(Math.max(Number(i.qty)||1,0),1e6),money0(Number(i.price)),n,String(i.detail||'').slice(0,2000),i.optional?1:0,i.optional?0:1,money0(i.disc)))];
+const incl=i=>!i.optional||!!i.selected,lineAmt=i=>Math.max(0,i.qty*i.price-(+i.disc||0));
+const qCalc=(items,q)=>{const sub=items.filter(incl).reduce((s,i)=>s+lineAmt(i),0),disc=Math.min(sub,+(q&&q.discount)||0);return{sub,disc,total:sub-disc}};
+
+const I18={
+  en:{title:'Estimate',photos:'Photos',sub:'Subtotal',disc:'Discount',opt:'Optional',incl:'Included',notincl:'Not included',payi:'Payment instructions',pickopt:'Optional items: check the ones you want to add.',approve:'Approve estimate',for:'Prepared for',desc:'Description',qty:'Qty',unit:'Unit price',amount:'Amount',price:'Price',total:'Total',valid:'Valid until',terms:'Terms',accept:'Accept estimate',decline:'Decline',name:'Type your full name as your signature',reason:'Reason (optional)',accepted:'Estimate accepted',acceptedMsg:'Thank you! We will contact you to schedule the work.',declined:'Estimate declined',declinedMsg:'Thank you for letting us know.',expired:'This estimate has expired. Please contact us for an updated one.',contact:'Questions? Call or text',agree:'By accepting, I agree to the scope, price and terms above.',needName:'Please type your full name.',est:'Estimated time',u:{h:['hour','hours'],d:['day','days'],w:['week','weeks'],m:['month','months']},inv:'Invoice',paid:'Paid',bal:'Balance due',pays:'Payments',pdf:'Download PDF',sig:'Client signature',dt:'Date',made:'Made with',accBy:'Accepted by',email:{sub:'Your estimate from',hi:'Hello',txt:'Here is your estimate. You can review it and accept it online:',btn:'View estimate'}},
+  es:{title:'Cotización',photos:'Fotos',sub:'Subtotal',disc:'Descuento',opt:'Opcional',incl:'Incluido',notincl:'No incluido',payi:'Instrucciones de pago',pickopt:'Partidas opcionales: marque las que desea agregar.',approve:'Aprobar cotización',for:'Preparada para',desc:'Descripción',qty:'Cant.',unit:'Precio unit.',amount:'Importe',price:'Precio',total:'Total',valid:'Válida hasta',terms:'Términos',accept:'Aceptar cotización',decline:'Rechazar',name:'Escriba su nombre completo como firma',reason:'Motivo (opcional)',accepted:'Cotización aceptada',acceptedMsg:'¡Gracias! Nos pondremos en contacto para agendar el trabajo.',declined:'Cotización rechazada',declinedMsg:'Gracias por avisarnos.',expired:'Esta cotización venció. Contáctenos para una actualizada.',contact:'¿Preguntas? Llame o envíe texto',agree:'Al aceptar, estoy de acuerdo con el trabajo, el precio y los términos indicados.',needName:'Escriba su nombre completo.',est:'Tiempo estimado',u:{h:['hora','horas'],d:['día','días'],w:['semana','semanas'],m:['mes','meses']},inv:'Factura',paid:'Pagado',bal:'Saldo pendiente',pays:'Pagos',pdf:'Descargar PDF',sig:'Firma del cliente',dt:'Fecha',made:'Hecho con',accBy:'Aceptada por',email:{sub:'Su cotización de',hi:'Hola',txt:'Aquí está su cotización. Puede revisarla y aceptarla en línea:',btn:'Ver cotización'}}
+};
+const BOT=/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|linkedin|twitter|skype|bingpreview|applebot|curl|python|go-http|headless|prefetch|monitor|scan|mimecast|proofpoint|barracuda|safelinks/i;
+const fest=(job,L)=>job&&job.est_value&&job.est_unit&&L.u[job.est_unit]?`${+job.est_value} ${L.u[job.est_unit][+job.est_value===1?0:1]}`:'';
+const qnum=q=>`Q-${(q.created_at||'').slice(2,4)}${q.id.slice(0,4).toUpperCase()}${q.version>1?'-v'+q.version:''}`;
+
+
+const invNo=n=>'INV-'+String(n).padStart(4,'0');
+async function invDataBy(env,where,bind){
+  const iv=await env.DB.prepare(`select * from invoices where ${where}`).bind(...bind).first();if(!iv)return null;
+  const [job,company,pays]=await Promise.all([env.DB.prepare('select * from jobs where id=?').bind(iv.job_id).first(),env.DB.prepare('select * from companies where id=?').bind(iv.company_id).first(),env.DB.prepare('select * from payments where job_id=? order by paid_at').bind(iv.job_id).all().then(r=>r.results)]);
+  const client=job?await env.DB.prepare('select * from clients where id=?').bind(job.client_id).first():null;
+  let sn={};try{sn=JSON.parse(iv.snap||'{}')}catch(e){}
+  const items=(sn.items||[]).map(i=>({...i,optional:0,selected:1})),q={id:iv.id,lang:sn.lang||'en',discount:sn.discount||0,created_at:iv.created_at,version:1,terms:sn.terms||'',status:'invoice'};
+  const total=iv.total||0,paid=pays.reduce((a,p)=>a+(+p.amount||0),0),bal=Math.max(0,total-paid);
+  let st=iv.status==='void'?'void':bal<=0.004&&total>0?'paid':paid>0?'partial':(iv.due_at&&iv.due_at<addDays(0))?'overdue':iv.sent_at?'sent':'open';
+  if(st==='partial'&&iv.due_at&&iv.due_at<addDays(0))st='overdue';
+  return{iv,q,items,job,client,company:company||{},pays,total,paid,bal,st,num:invNo(iv.number)};
+}
+const invMeta=d=>({payments:d.pays,number:d.num,issued:(d.iv.issued_at||'').slice(0,10),due:d.iv.due_at||'',notes:d.iv.notes||''});
+async function quoteDataBy(env,where,bind){
+  const q=await env.DB.prepare(`select * from quotes where ${where}`).bind(...bind).first();if(!q)return null;
+  const [items,job,company]=await Promise.all([env.DB.prepare('select * from quote_items where quote_id=? order by sort').bind(q.id).all().then(r=>r.results),env.DB.prepare('select * from jobs where id=?').bind(q.job_id).first(),env.DB.prepare('select * from companies where id=?').bind(q.company_id).first()]);
+  const client=job?await env.DB.prepare('select * from clients where id=?').bind(job.client_id).first():null;
+  const photos=q.show_photos?(await env.DB.prepare('select data from job_photos where job_id=? and company_id=? order by created_at limit 12').bind(q.job_id,q.company_id).all()).results:[];
+  return{q,items,job,client,company:company||{},photos};
+}
+const quoteData=async(env,token)=>{const d=await quoteDataBy(env,'token=?',[token]);return(!d||d.q.status==='draft')?null:d};
+
+
+function invoicePage(d){
+  const {iv,q,items,job,client,company}=d,L=I18[q.lang]||I18.en,es=q.lang==='es',col=hexOk(company.color)?company.color:'#2563EB',C=qCalc(items,q);
+  const stTxt={paid:es?'Pagada':'Paid',partial:es?'Pago parcial':'Partially paid',overdue:es?'Vencida':'Overdue',open:es?'Pendiente':'Due',sent:es?'Pendiente':'Due',void:es?'Anulada':'Void'}[d.st];
+  const rows=items.map(i=>`<tr><td>${esc(i.description)}${i.detail?`<div class="d">${esc(i.detail)}</div>`:''}</td><td class="r">${+i.qty}</td><td class="r">${money(lineAmt(i))}</td></tr>`).join('');
+  const contact=[company.address,company.phone,company.email,company.website].filter(Boolean).map(esc).join(' · ');
+  return `<!doctype html><html lang="${q.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(d.num)} - ${esc(company.name||BRAND)}</title><style>
+:root{--c:${col};--ink:#0B1220}*{box-sizing:border-box}body{margin:0;background:#f3f6fb;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+.w{max-width:640px;margin:0 auto;padding:16px}.top{background:var(--ink);color:#fff;border-radius:22px;padding:22px}.top small{color:#9db0d4}.top h1{margin:2px 0 0;font-size:20px}.big{font-size:34px;font-weight:800;margin:10px 0 2px}
+.pill{display:inline-block;padding:3px 11px;border-radius:99px;font-size:12px;font-weight:700;background:#ffffff1f}.card{background:#fff;border-radius:18px;padding:16px;margin-top:12px;border:1px solid #e6ecf5}
+table{width:100%;border-collapse:collapse}td{padding:9px 0;border-bottom:1px solid #eef2f9;vertical-align:top}.r{text-align:right;white-space:nowrap}.d{font-size:12.5px;color:#64748b}.row{display:flex;justify-content:space-between;padding:4px 0}.tot{font-weight:800;font-size:18px}
+.btn{display:block;text-align:center;background:var(--c);color:#fff;text-decoration:none;border-radius:14px;padding:13px;font-weight:700;margin-top:12px}.sm{font-size:13px;color:#64748b;white-space:pre-wrap}</style></head><body><div class="w">
+<div class="top"><small>${esc(company.name||BRAND)}</small><h1>${es?'Factura':'Invoice'} ${esc(d.num)}</h1><div class="big">${money(d.bal)}</div><span class="pill">${stTxt}</span>${d.iv.due_at&&d.bal>0?`<small> · ${es?'Vence':'Due'} ${esc(d.iv.due_at)}</small>`:''}</div>
+<div class="card"><b>${esc(client?.name||'')}</b><div class="sm">${esc(job?.title||'')}</div><table>${rows}</table>
+${C.disc>0?`<div class="row"><span>${L.disc}</span><span>-${money(C.disc)}</span></div>`:''}<div class="row tot"><span>${L.total}</span><span>${money(C.total)}</span></div>
+${d.paid>0?`<div class="row"><span>${es?'Pagado':'Paid'}</span><span>-${money(d.paid)}</span></div><div class="row tot"><span>${es?'Saldo':'Balance'}</span><span>${money(d.bal)}</span></div>`:''}</div>
+${d.bal>0&&company.pay_info?`<div class="card"><b>${L.payi}</b><div class="sm">${esc(company.pay_info)}</div></div>`:''}
+${d.iv.notes?`<div class="card sm">${esc(d.iv.notes)}</div>`:''}
+<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 PDF</a><p class="sm" style="text-align:center;margin-top:16px">${contact}</p></div></body></html>`;
+}
+function quotePage(d,env){
+  const {q,items,job,client,company,photos}=d,L=I18[q.lang]||I18.en,biz=company.name||BRAND,col=hexOk(company.color)?company.color:'#2563EB';
+  const C=qCalc(items,q),total=C.total,hasOpt=items.some(i=>i.optional),open=!['accepted','declined'].includes(q.status),expired=q.valid_until&&q.valid_until<addDays(0)&&!['accepted','declined'].includes(q.status);
+  let action='';
+  if(q.status==='accepted')action=`<div class="res ok"><b>✅ ${L.accepted}</b><p>${L.acceptedMsg}</p><small>${esc(q.signed_name)} · ${esc((q.responded_at||'').slice(0,10))}</small></div>`;
+  else if(q.status==='declined')action=`<div class="res no"><b>${L.declined}</b><p>${L.declinedMsg}</p></div>`;
+  else if(expired)action=`<div class="res no">${L.expired}</div>`;
+  else action=`<div id="act"><label>${L.name}</label><input id="nm" autocomplete="name"><p class="sm">${L.agree}</p><button class="b ok" id="ac">${L.accept}</button><button class="b ghost" id="dc">${L.decline}</button>
+  <div id="dr" style="display:none"><label>${L.reason}</label><textarea id="rs" rows="3"></textarea><button class="b no" id="dc2">${L.decline}</button></div><p id="er" class="er"></p></div>
+  <script>
+  const post=(a)=>fetch(location.pathname+'/respond',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:a,name:document.getElementById('nm').value,reason:document.getElementById('rs').value,sel:[...document.querySelectorAll('.opt:checked')].map(x=>x.value)})}).then(r=>r.ok?location.reload():r.json().then(e=>{document.getElementById('er').textContent=e.msg||'Error'}));
+  document.getElementById('ac').onclick=()=>{if(document.getElementById('nm').value.trim().length<3){document.getElementById('er').textContent=${JSON.stringify(L.needName)};return}post('accept')};
+  document.getElementById('dc').onclick=()=>{document.getElementById('dr').style.display='block';document.getElementById('dc').style.display='none';document.getElementById('ac').style.display='none'};
+  document.getElementById('dc2').onclick=()=>post('decline');
+  </script>`;
+  const contact=[company.address,company.phone,company.email,company.website].filter(Boolean).map(esc).join(' · ');
+  return `<!DOCTYPE html><html lang="${q.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${L.title} – ${esc(biz)}</title>
+<style>@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');*{box-sizing:border-box;margin:0;font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif}body{background:linear-gradient(180deg,#eaf0fa,#f6f8fc 260px);color:#1b2233;padding-bottom:40px}
+header{background:linear-gradient(135deg,${col},${col}d9);color:#fff;padding:22px 16px 46px}header .w{display:flex;align-items:center;gap:12px}header img{max-height:46px;max-width:140px;background:#fff;border-radius:8px;padding:4px}header b{font-size:19px}.w{max-width:620px;margin:0 auto;padding:0 14px}.card{background:#fff;border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 1px 2px #0b12200a,0 10px 30px #0b12201a}.w .card:first-child{margin-top:-30px}.hero{background:${col}12;border-radius:14px;padding:14px;margin:12px 0;display:flex;justify-content:space-between;align-items:center}.hero b{font-size:28px;color:${col};letter-spacing:-.02em}.hero span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280;font-weight:700}
+h1{font-size:20px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid #eee;text-align:left}td:last-child,th:last-child{text-align:right}th{font-size:12px;color:#6b7280}
+.tot{display:flex;justify-content:space-between;font-size:20px;font-weight:800;margin-top:12px;color:${col}}.sm{font-size:12px;color:#6b7280;margin:8px 0}label{display:block;font-size:13px;color:#6b7280;margin-top:8px}
+input,textarea{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:16px;margin-top:4px}.b{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:700;margin-top:10px;cursor:pointer}.ok{background:${col};color:#fff}.no{background:#c62828;color:#fff}.ghost{background:#fff;border:1px solid #ccc;color:#444}
+.res{padding:16px;border-radius:12px;background:#eef6ee;font-size:15px}.res.no{background:#fdecea;color:#222}.er{color:#c62828;font-size:14px;margin-top:8px}a.pdf{display:inline-block;margin-top:12px;font-size:14px;color:${col};font-weight:700;text-decoration:none}.its{margin-top:6px}.it{padding:12px 0;border-bottom:1px solid #eef0f4}.it.off{opacity:.45}.ih{display:flex;gap:10px;align-items:flex-start;font-size:15px}.am{font-weight:800;white-space:nowrap}.dt{font-size:13px;color:#4b5563;margin-top:6px;line-height:1.5;white-space:pre-wrap}.tag{font-size:11px;font-weight:700;background:${col}1a;color:${col};padding:2px 8px;border-radius:99px;white-space:nowrap}.ck{display:flex;gap:8px;align-items:flex-start;margin:0;color:#1b2233;font-size:15px}.ck input{width:20px;height:20px;margin:0}.sums{margin-top:10px;font-size:14px;color:#4b5563}.sums div{display:flex;justify-content:space-between;padding:3px 0}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -6px 24px #0b122022;padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;z-index:9}.bar .tb{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;font-weight:700}.bar b{font-size:20px}.bar .b{margin:0;flex:1;max-width:260px;margin-left:auto}</style></head><body>
+<header><div class="w">${company.logo?`<img src="${esc(company.logo)}" alt="">`:''}<b>${esc(biz)}</b></div></header><div class="w">
+<div class="card"><h2>${L.title} ${qnum(q)}</h2><h1>${esc(job?.title)}</h1>${fest(job,L)?`<p class="sm">⏱ ${L.est}: ${esc(fest(job,L))}</p>`:''}<p class="sm">${L.for}: ${esc(client?.name)}${client?.address?' · '+esc(client.address):''}</p>
+${hasOpt&&open&&!expired?`<p class="sm" style="margin-top:12px"><b>${L.pickopt}</b></p>`:''}<div class="its">${items.map(i=>{const inc=incl(i),la=lineAmt(i);return `<div class="it${i.optional&&!inc&&!open?' off':''}"><div class="ih"><div style="flex:1">${i.optional&&open&&!expired?`<label class="ck"><input type="checkbox" class="opt" value="${i.id}" data-a="${la}"> <b>${esc(i.description)}</b></label>`:`<b>${esc(i.description)}</b>`}${i.optional?` <span class="tag">${L.opt}${!open?' · '+(inc?L.incl:L.notincl):''}</span>`:''}</div><div class="am">${money(la)}</div></div>${i.detail?`<p class="dt">${esc(i.detail)}</p>`:''}<p class="sm">${i.qty} × ${money(i.price)}${i.disc>0?` · ${L.disc}: -${money(i.disc)}`:''}</p></div>`}).join('')}</div>
+<div class="sums"><div><span>${L.sub}</span><span id="sb">${money(C.sub)}</span></div>${C.disc>0?`<div><span>${L.disc}</span><span>-${money(C.disc)}</span></div>`:''}</div>
+<div class="hero"><span>${L.total}</span><b id="tt">${money(total)}</b></div>${q.valid_until?`<p class="sm">${L.valid}: ${esc(q.valid_until)}</p>`:''}<a class="pdf" href="${esc('/q/'+q.token+'/pdf')}">📄 ${L.pdf}</a></div>
+${q.message?`<div class="card"><p style="font-size:15px;white-space:pre-wrap">${esc(q.message)}</p></div>`:''}
+${photos&&photos.length?`<div class="card"><h2>${L.photos}</h2><div class="ph">${photos.map(p=>`<img src="${esc(p.data)}" alt="" loading="lazy">`).join('')}</div></div>`:''}
+${company.pay_info?`<div class="card"><h2>${L.payi}</h2><p style="font-size:14px;white-space:pre-wrap">${esc(company.pay_info)}</p></div>`:''}
+${q.terms?`<div class="card"><h2>${L.terms}</h2><p style="font-size:14px;white-space:pre-wrap">${esc(q.terms)}</p></div>`:''}
+<div class="card">${action}</div>
+<p class="sm" style="text-align:center;margin-top:16px">${contact?contact+'<br>':''}${company.license?esc(company.license)+'<br>':''}${company.insurance?esc(company.insurance)+'<br>':''}<span style="opacity:.7">${L.made} ${BRAND}</span></p></div>${open&&!expired?`<div style="height:84px"></div><div class="bar"><div><div class="tb">${L.total}</div><b id="tb">${money(total)}</b></div><button class="b ok" id="go">${L.approve}</button></div><script>(function(){var base=${C.sub},disc=${C.disc},m=function(n){return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};function up(){var s=base;document.querySelectorAll('.opt:checked').forEach(function(x){s+=+x.dataset.a});var t=Math.max(0,s-Math.min(s,disc));document.getElementById('sb').textContent=m(s);document.getElementById('tt').textContent=m(t);document.getElementById('tb').textContent=m(t)}document.querySelectorAll('.opt').forEach(function(x){x.onchange=up});document.getElementById('go').onclick=function(){var n=document.getElementById('nm');n.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(function(){n.focus()},400)}})()</script>`:''}</body></html>`;
+}
+
+// ---------- PDF ----------
+const pdfClean=s=>String(s??'').normalize('NFC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/•/g,'-').replace(/[\r\t]/g,' ').replace(/[^\x20-\x7E\xA0-\xFF\n]/g,'?');
+async function genPdf(d,inv){
+  const {q,items,job,client,company}=d,L=I18[q.lang]||I18.en;
+  const pdf=await PDFDocument.create();
+  const F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
+  const hex=hexOk(company.color)?company.color:'#2563EB',r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+  const col=rgb(r,g,b),tint=rgb(r+(1-r)*.92,g+(1-g)*.92,b+(1-b)*.92),ink=rgb(.13,.14,.17),mut=rgb(.42,.45,.5),line=rgb(.88,.89,.91),white=rgb(1,1,1);
+  const W=612,H=792,M=44;let page=pdf.addPage([W,H]),y=H;
+  const T=(s,x,yy,o={})=>{const f=o.font||F,size=o.size||10;s=pdfClean(s);const w=f.widthOfTextAtSize(s,size);page.drawText(s,{x:o.align==='right'?x-w:o.align==='center'?x-w/2:x,y:yy,size,font:f,color:o.color||ink})};
+  const wrap=(s,f,size,maxW)=>{const out=[];for(const para of pdfClean(s).split('\n')){let cur='';for(const w of para.split(' ')){const t=cur?cur+' '+w:w;if(f.widthOfTextAtSize(t,size)>maxW&&cur){out.push(cur);cur=w}else cur=t}out.push(cur)}return out};
+  // Encabezado
+  page.drawRectangle({x:0,y:H-112,width:W,height:112,color:col});
+  let drewLogo=false;
+  if(company.logo){try{
+    const m=String(company.logo).match(/^data:image\/(png|jpe?g);base64,(.+)$/);
+    if(m){const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));const img=m[1]==='png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);
+      const sc=Math.min(150/img.width,62/img.height),w=img.width*sc,h=img.height*sc;
+      page.drawRectangle({x:M,y:H-56-h/2-8,width:w+16,height:h+16,color:white});page.drawImage(img,{x:M+8,y:H-56-h/2,width:w,height:h});drewLogo=true}
+  }catch(e){}}
+  if(!drewLogo)T(company.name||BRAND,M,H-62,{size:22,font:B,color:white});
+  T((inv?L.inv:L.title).toUpperCase(),W-M,H-52,{size:22,font:B,color:white,align:'right'});
+  T(inv?(inv.number||'INV-'+qnum(q).slice(2)):qnum(q),W-M,H-72,{size:10,color:white,align:'right'});
+  T((inv?(inv.issued||now()):(q.sent_at||q.created_at||now())).slice(0,10),W-M,H-86,{size:10,color:white,align:'right'});
+  if(inv&&inv.due)T((q.lang==='es'?'Vence: ':'Due: ')+inv.due,W-M,H-100,{size:10,font:B,color:white,align:'right'});
+  y=H-142;
+  // Cliente / Empresa
+  T(L.for.toUpperCase(),M,y,{size:8,font:B,color:mut});
+  T(client?.name||'',M,y-16,{size:12,font:B});
+  let ly=y-30;for(const s of [client?.address,client?.phone,client?.email].filter(Boolean)){T(s,M,ly,{size:9.5,color:mut});ly-=12}
+  const cx=W/2+30;T((company.name||'').toUpperCase(),cx,y,{size:8,font:B,color:mut});
+  let ry=y-16;for(const s of [company.address,company.phone,company.email,company.website,company.license,company.insurance].filter(Boolean)){for(const ln of wrap(s,F,9.5,W-M-cx)){T(ln,cx,ry,{size:9.5,color:ink});ry-=12}}
+  y=Math.min(ly,ry)-14;
+  page.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:1.5,color:col});y-=26;
+  for(const ln of wrap(job?.title||'',B,15,W-M*2)){T(ln,M,y,{size:15,font:B});y-=19}
+  if(fest(job,L)){T(`${L.est}: ${fest(job,L)}`,M,y,{size:10,color:mut});y-=14}
+  y-=8;
+  const cols={desc:M+10,qty:W-M-185,unit:W-M-100,amt:W-M-10},tableHead=()=>{page.drawRectangle({x:M,y:y-18,width:W-M*2,height:24,color:tint});
+    T(L.desc,cols.desc,y-9,{size:8.5,font:B,color:col});T(L.qty,cols.qty,y-9,{size:8.5,font:B,color:col,align:'right'});T(L.unit,cols.unit,y-9,{size:8.5,font:B,color:col,align:'right'});T(L.amount,cols.amt,y-9,{size:8.5,font:B,color:col,align:'right'});y-=30};
+  const newPage=()=>{page=pdf.addPage([W,H]);y=H-56};
+  tableHead();
+  let n=0;const C=qCalc(items,q),total=C.total;
+  for(const it of items){
+    const inc=incl(it),lines=wrap(it.description,B,10,cols.qty-cols.desc-50),dl=it.detail?wrap(it.detail,F,8.5,cols.qty-cols.desc-50):[],tg=[it.optional?`${L.opt} - ${inc?L.incl:L.notincl}`:'',it.disc>0?`${L.disc}: -${money(it.disc)}`:''].filter(Boolean).join('   |   ');
+    const rh=Math.max(26,lines.length*13+dl.length*11+(tg?12:0)+13);
+    if(y-rh<80){newPage();tableHead()}
+    if(n%2===1)page.drawRectangle({x:M,y:y-rh+10,width:W-M*2,height:rh,color:rgb(.975,.978,.985)});
+    let ty=y-6;lines.forEach(ln=>{T(ln,cols.desc,ty,{size:10,font:B,color:inc?ink:mut});ty-=13});
+    dl.forEach(ln=>{T(ln,cols.desc,ty,{size:8.5,color:mut});ty-=11});if(tg)T(tg,cols.desc,ty,{size:8,font:B,color:col});
+    const amt=lineAmt(it);
+    T(String(it.qty),cols.qty,y-6,{size:10,align:'right',color:inc?ink:mut});T(money(it.price),cols.unit,y-6,{size:10,align:'right',color:inc?ink:mut});T(money(amt),cols.amt,y-6,{size:10,font:B,align:'right',color:inc?ink:mut});
+    y-=rh;n++;
+  }
+  page.drawLine({start:{x:M,y:y+8},end:{x:W-M,y:y+8},thickness:.8,color:line});
+  y-=14;
+  if(y<210){newPage()}
+  if(C.disc>0){T(L.sub,W-M-120,y-4,{size:10,color:mut,align:'right'});T(money(C.sub),W-M-10,y-4,{size:10,align:'right'});y-=16;T(L.disc,W-M-120,y-4,{size:10,color:mut,align:'right'});T('-'+money(C.disc),W-M-10,y-4,{size:10,align:'right'});y-=22}
+  page.drawRectangle({x:W-M-210,y:y-34,width:210,height:44,color:tint});
+  T(L.total.toUpperCase(),W-M-198,y-17,{size:9,font:B,color:col});T(money(total),W-M-10,y-20,{size:17,font:B,color:col,align:'right'});
+  y-=58;
+  if(inv){
+    const pays=inv.payments||[],paid=pays.reduce((s,p)=>s+p.amount,0);
+    if(pays.length){if(y<200)newPage();T(L.pays.toUpperCase(),M,y,{size:8,font:B,color:mut});y-=14;
+      for(const p of pays){if(y<110)newPage();T(`${(p.paid_at||'').slice(0,10)}  -  ${p.method||''}`,M,y,{size:10});T('-'+money(p.amount),W-M,y,{size:10,align:'right'});y-=14}
+      y-=6}
+    if(y<130)newPage();
+    page.drawRectangle({x:W-M-210,y:y-34,width:210,height:44,color:col});
+    T(L.bal.toUpperCase(),W-M-198,y-17,{size:9,font:B,color:white});T(money(Math.max(0,total-paid)),W-M-10,y-20,{size:17,font:B,color:white,align:'right'});
+    y-=60;
+  }
+  if(!inv&&q.valid_until){T(`${L.valid}: ${q.valid_until}`,M,y+30,{size:9,color:mut})}
+  const block=(title,txt,size)=>{if(!txt)return;const ls=wrap(txt,F,size,W-M*2);if(y-ls.length*(size+3)-30<110){newPage()}
+    T(title.toUpperCase(),M,y,{size:8,font:B,color:mut});y-=14;for(const ln of ls){T(ln,M,y,{size:size,color:ink});y-=size+3}y-=10};
+  if(!inv)block('',q.message,10);
+  if(inv&&inv.notes)block(q.lang==='es'?'Notas':'Notes',inv.notes,9.5);
+  block(L.payi,company.pay_info,9.5);
+  block(L.terms,q.terms,8.5);
+  if(y<150)newPage();
+  y-=6;
+  if(inv){}
+  else if(q.status==='accepted'){
+    page.drawRectangle({x:M,y:y-50,width:W-M*2,height:56,borderColor:col,borderWidth:1.2,color:tint});
+    T(L.accepted.toUpperCase(),M+14,y-18,{size:11,font:B,color:col});T(`${L.accBy}: ${q.signed_name||''}  -  ${(q.responded_at||'').slice(0,10)}`,M+14,y-36,{size:10});
+  }else{
+    page.drawLine({start:{x:M,y:y-30},end:{x:M+240,y:y-30},thickness:.8,color:mut});T(L.sig,M,y-42,{size:8.5,color:mut});
+    page.drawLine({start:{x:W-M-150,y:y-30},end:{x:W-M,y:y-30},thickness:.8,color:mut});T(L.dt,W-M-150,y-42,{size:8.5,color:mut});
+  }
+  if(d.photos&&d.photos.length&&!inv){
+    newPage();T(L.photos.toUpperCase(),M,y,{size:8,font:B,color:mut});y-=14;const cw=(W-M*2-16)/3;let col2=0,rowTop=y;
+    for(const ph of d.photos){try{const bytes=Uint8Array.from(atob(String(ph.data).split(',')[1]),c=>c.charCodeAt(0));const img=await pdf.embedJpg(bytes),sc=Math.min(cw/img.width,cw/img.height),iw=img.width*sc,ih=img.height*sc;
+      if(rowTop-cw<70){newPage();rowTop=H-56;col2=0}
+      page.drawImage(img,{x:M+col2*(cw+8),y:rowTop-ih,width:iw,height:ih});col2++;if(col2===3){col2=0;rowTop-=cw+8}}catch(e){}}
+  }
+  const pages=pdf.getPages();
+  pages.forEach((p,i)=>{p.drawLine({start:{x:M,y:36},end:{x:W-M,y:36},thickness:.6,color:line});
+    const f=pdfClean(`${L.made} ${BRAND}`);p.drawText(f,{x:M,y:22,size:8,font:F,color:mut});
+    const pg=`${i+1} / ${pages.length}`;p.drawText(pg,{x:W-M-F.widthOfTextAtSize(pg,8),y:22,size:8,font:F,color:mut})});
+  return await pdf.save();
+}
+const pdfResp=(bytes,name)=>new Response(bytes,{headers:{'content-type':'application/pdf','content-disposition':`inline; filename="${pdfClean(name).replace(/[^\w.-]+/g,'_')}.pdf"`,'cache-control':'no-store'}});
+
+function clientMail(q,job,client,company,url){
+  const L=I18[q.lang]||I18.en,biz=company.name||BRAND,col=hexOk(company.color)?company.color:'#2563EB';
+  return{subject:`${L.email.sub} ${biz}`,html:`<div style="font:16px system-ui;max-width:520px"><p>${L.email.hi} ${esc(client.name)},</p><p>${L.email.txt}</p><p style="margin:24px 0"><a href="${url}" style="background:${col};color:#fff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:700">${L.email.btn}</a></p><p style="color:#777;font-size:14px">${esc(job.title)}<br>${esc(biz)}${company.phone?' · '+esc(company.phone):''}</p></div>`};
+}
+
+const PAYT={job:'fixed per job',hour:'/h',day:'/day'};
+function autoPay(wr,job){const rate=Number(wr.pay_rate),v=Number(job?.est_value)||0,u=job?.est_unit;
+  const hrs=!v?0:u==='h'?v:u==='d'?v*8:u==='w'?v*40:v*160,days=!v?1:u==='h'?Math.max(1,Math.ceil(v/8)):u==='d'?v:u==='w'?v*5:v*22;
+  let amount=0,note='';
+  if(wr.pay_type==='job'){amount=rate;note='Pago fijo'}
+  else if(wr.pay_type==='day'){amount=rate*days;note=`${days} d x $${rate}`}
+  else{if(!hrs)return null;amount=rate*hrs;note=`${hrs} h x $${rate}`}
+  amount=Math.round(amount*100)/100;return amount>0?{amount,note}:null}
+// ---------- Planilla de pago ----------
+async function payrollData(DB,cid,from,to,wid){
+  const rows=(await DB.prepare(`select p.id,p.amount,p.note,p.paid,p.paid_at,p.method,p.worker_id,w.name wname,w.skill,w.phone,cc.name cname,j.title,coalesce(j.date,substr(p.created_at,1,10)) d from worker_pay p join workers w on w.id=p.worker_id left join jobs j on j.id=p.job_id left join clients cc on cc.id=j.client_id where p.company_id=? and coalesce(j.date,substr(p.created_at,1,10)) between ? and ? ${wid?'and p.worker_id=?':''} order by w.name,d`).bind(...[cid,from,to,...(wid?[wid]:[])]).all()).results;
+  const by={};for(const r of rows)(by[r.worker_id]=by[r.worker_id]||{name:r.wname,skill:r.skill,phone:r.phone,rows:[]}).rows.push(r);return Object.values(by)}
+
+const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0};
+const txt=v=>{if(v==null)return '';if(typeof v==='string')return v;if(Array.isArray(v))return v.map(txt).filter(Boolean).join(' ');if(typeof v==='object'){const k=['text','message','content','reply','respuesta','mensaje'].find(k=>typeof v[k]==='string');return k?v[k]:Object.values(v).map(txt).filter(Boolean).join(' ')}return String(v)};
+const parseJ=t=>{try{const m=String(t).match(/\{[\s\S]*\}/);return m?JSON.parse(m[0]):null}catch(e){return null}};
+
+// Workers AI con fotos (recibos): Llama 3.2 Vision y, si falla, Gemma 3 / Mistral Small
+async function visionAI(env,{system,text,dataUrl,max}){
+  if(!env.AI)throw new Error('Workers AI no disponible');
+  const T=o=>{const t=typeof o==='string'?o:(o&&(o.response||o.description||(o.choices&&o.choices[0]&&o.choices[0].message&&o.choices[0].message.content)))||'';return(t&&typeof t==='object')?JSON.stringify(t):String(t||'')};
+  let lastErr=null;
+  const VM='@cf/meta/llama-3.2-11b-vision-instruct';
+  for(let k=0;k<2;k++){try{
+    const o=await env.AI.run(VM,{messages:[{role:'system',content:system},{role:'user',content:text}],image:dataUrl,max_tokens:max||600});
+    const t=T(o);if(t.trim())return t;lastErr=new Error('respuesta vacía')}catch(e){lastErr=e;
+    if(k===0&&/agree|licen|5016|terms/i.test(String(e&&e.message||e))){try{await env.AI.run(VM,{prompt:'agree'})}catch(_){}continue}break}}
+  for(const model of['@cf/google/gemma-3-12b-it','@cf/mistralai/mistral-small-3.1-24b-instruct']){try{
+    const o=await env.AI.run(model,{messages:[{role:'system',content:system},{role:'user',content:[{type:'text',text},{type:'image_url',image_url:{url:dataUrl}}]}],max_tokens:max||600});
+    const t=T(o);if(t.trim())return t}catch(e){lastErr=e}}
+  const em=String((lastErr&&lastErr.message)||lastErr||'');
+  if(/allocation|neuron|quota|rate|limit|4006|3036/i.test(em))throw new Error('Se acabó la cuota gratis de IA de hoy. Vuelve mañana o pega tu propia llave en Empresa → Asistente IA.');
+  throw new Error('No se pudo leer el recibo: '+em.slice(0,140))}
+async function callAI(env,key,{system,messages,max,strong}){
+  if(key==='workers-ai'){
+    if(!env.AI)throw new Error('Workers AI no disponible');
+    const conv=(messages||[]).map(m=>{if(Array.isArray(m.content)){if(m.content.some(c=>c.type==='image'))throw new Error('Leer fotos requiere tu propia llave de OpenAI o Anthropic.');return{role:m.role,content:m.content.map(c=>c.text||'').join('\n')}}return m});
+    const first=/^@cf\//.test(env.OPENAI_MODEL||'')?env.OPENAI_MODEL:(env.CF_AI_MODEL||(strong?'@cf/meta/llama-3.3-70b-instruct-fp8-fast':'@cf/meta/llama-3.1-8b-instruct'));
+    const list=[first,'@cf/meta/llama-3.1-8b-instruct-fast','@cf/meta/llama-3.2-3b-instruct'].filter((x,i,ar)=>ar.indexOf(x)===i);let lastErr=null;
+    for(const model of list){try{
+      const o=await env.AI.run(model,{messages:[{role:'system',content:system},...conv],max_tokens:Math.min(max||1000,2048)});
+      const t=typeof o==='string'?o:(o&&(o.response||(o.choices&&o.choices[0]&&o.choices[0].message&&o.choices[0].message.content)))||'';const ts=(t&&typeof t==='object')?JSON.stringify(t):String(t);if(ts.trim()&&ts!=='[object Object]')return ts}catch(e){lastErr=e}}
+    const em=String((lastErr&&lastErr.message)||lastErr||'');
+    if(/allocation|neuron|quota|rate|limit|4006|3036/i.test(em))throw new Error('Se acabó la cuota gratis de IA de hoy. Vuelve mañana o pega tu propia llave en Empresa → Asistente IA.');
+    throw new Error('Workers AI no respondió: '+em.slice(0,150))}
+  if(!/^sk-ant-/.test(key)){
+    const base=(env.OPENAI_BASE||'https://api.openai.com').replace(/\/$/,'');
+    const conv=(messages||[]).map(m=>Array.isArray(m.content)?{role:m.role,content:m.content.map(c=>c.type==='image'?{type:'image_url',image_url:{url:'data:'+c.source.media_type+';base64,'+c.source.data}}:{type:'text',text:c.text})}:m);
+    const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-4.1-mini',max_completion_tokens:max||1000,messages:[{role:'system',content:system},...conv]})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||('IA '+r.status));
+    return(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||''}
+  const base=(env.ANTHROPIC_BASE||'https://api.anthropic.com').replace(/\/$/,'');
+  const r=await fetch(base+'/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:env.AI_MODEL||'claude-sonnet-5-5',max_tokens:max||1000,system,messages})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||('IA '+r.status));
+  return((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n'))||''}
+const verdictOf=(total,margin)=>!(total>0)?{k:'none',t:'Sin cotizacion',c:[.42,.45,.5]}:margin>=.25?{k:'great',t:'Muy rentable',c:[.1,.5,.25]}:margin>=.10?{k:'good',t:'Rentable',c:[.15,.45,.7]}:margin>=0?{k:'tight',t:'Ajustado',c:[.8,.5,.1]}:{k:'loss',t:'Perdida',c:[.75,.2,.2]};
+const dayDiff=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+async function jobFin(env,cid,jid,withReceipts){
+  const DB=env.DB,job=await DB.prepare('select * from jobs where id=? and company_id=?').bind(jid,cid).first();
+  const client=job.client_id?await DB.prepare('select * from clients where id=?').bind(job.client_id).first():null,company=await DB.prepare('select * from companies where id=?').bind(cid).first()||{};
+  const qq=await DB.prepare('select * from quotes where job_id=? and company_id=? order by version desc limit 1').bind(jid,cid).first();
+  const items=qq?(await DB.prepare('select * from quote_items where quote_id=? order by sort').bind(qq.id).all()).results:[];
+  const C=qq?qCalc(items,qq):{sub:0,disc:0,total:0},pays=(await DB.prepare('select * from payments where job_id=? order by paid_at').bind(jid).all()).results;
+  const mats=(await DB.prepare('select * from materials where job_id=? order by created_at').bind(jid).all()).results;
+  const wp=(await DB.prepare('select p.*,w.name wname from worker_pay p left join workers w on w.id=p.worker_id where p.job_id=? and p.company_id=? order by p.created_at').bind(jid,cid).all()).results;
+  const receipts=withReceipts?(await DB.prepare('select r.data,m.description,m.vendor from mat_receipts r join materials m on m.id=r.material_id where r.job_id=? and r.company_id=?').bind(jid,cid).all()).results:[];
+  const collected=pays.reduce((s,p)=>s+p.amount,0),materials=mats.reduce((s,m)=>s+(m.cost||0),0),team=wp.reduce((s,p)=>s+p.amount,0),profit=C.total-materials-team,margin=C.total>0?profit/C.total:0;
+  const estDays=job.est_value&&job.est_unit?Math.max(1,Math.round(job.est_unit==='h'?job.est_value/8:job.est_unit==='d'?job.est_value:job.est_unit==='w'?job.est_value*7:job.est_value*30)):null;
+  const realDays=job.date&&job.done_at?Math.max(1,dayDiff(job.date,job.done_at)+1):null;
+  return{job,client,company,quote:qq,items,C,total:C.total,collected,due:Math.max(0,C.total-collected),mats,materials,wp,team,profit,margin,verdict:verdictOf(C.total,margin),estDays,realDays,receipts,pays:wp}}
+async function genBalancePdf(f){
+  const {job,client,company}=f,pdf=await PDFDocument.create(),F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
+  const hex=hexOk(company.color)?company.color:'#2563EB',r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+  const col=rgb(r,g,b),tint=rgb(r+(1-r)*.92,g+(1-g)*.92,b+(1-b)*.92),ink=rgb(.13,.14,.17),mut=rgb(.42,.45,.5),line=rgb(.88,.89,.91),white=rgb(1,1,1),vc=rgb(...f.verdict.c);
+  const W=612,H=792,M=44;let page=pdf.addPage([W,H]),y=H;
+  const T=(s,x,yy,o={})=>{const fo=o.font||F,size=o.size||10;s=pdfClean(s);const w=fo.widthOfTextAtSize(s,size);page.drawText(s,{x:o.align==='right'?x-w:o.align==='center'?x-w/2:x,y:yy,size,font:fo,color:o.color||ink})};
+  const clip=(s,fo,size,maxW)=>{s=pdfClean(s);while(s.length>1&&fo.widthOfTextAtSize(s,size)>maxW)s=s.slice(0,-1);return s};
+  const wrap=(s,fo,size,maxW)=>{const out=[];for(const para of pdfClean(s).split('\n')){let cur='';for(const w of para.split(' ')){const t=cur?cur+' '+w:w;if(fo.widthOfTextAtSize(t,size)>maxW&&cur){out.push(cur);cur=w}else cur=t}out.push(cur)}return out};
+  const np=()=>{page=pdf.addPage([W,H]);y=H-56};
+  page.drawRectangle({x:0,y:H-100,width:W,height:100,color:col});
+  let logo=false;if(company.logo){try{const m=String(company.logo).match(/^data:image\/(png|jpe?g);base64,(.+)$/);if(m){const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));const img=m[1]==='png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);const sc=Math.min(150/img.width,56/img.height),w=img.width*sc,h=img.height*sc;page.drawRectangle({x:M,y:H-50-h/2-8,width:w+16,height:h+16,color:white});page.drawImage(img,{x:M+8,y:H-50-h/2,width:w,height:h});logo=true}}catch(e){}}
+  if(!logo)T(company.name||BRAND,M,H-56,{size:22,font:B,color:white});
+  T('BALANCE DEL TRABAJO',W-M,H-46,{size:19,font:B,color:white,align:'right'});T('Generado '+now().slice(0,10),W-M,H-66,{size:9,color:white,align:'right'});
+  y=H-132;
+  for(const ln of wrap(job.title,B,16,W-M*2-190)){T(ln,M,y,{size:16,font:B});y-=20}
+  T([client&&client.name,client&&client.address].filter(Boolean).join('  -  '),M,y,{size:9.5,color:mut});y-=13;
+  T(`Inicio: ${job.date||'-'}    Terminado: ${job.done_at||'-'}`,M,y,{size:9.5,color:mut});
+  page.drawRectangle({x:W-M-170,y:H-190,width:170,height:54,color:vc});T('RESULTADO',W-M-158,H-152,{size:7.5,font:B,color:white});T(f.verdict.t,W-M-158,H-172,{size:15,font:B,color:white});
+  y=Math.min(y,H-190)-30;
+  const row=(l,v,o={})=>{T(l,M+12,y,{size:o.big?11:10,font:o.big?B:F,color:o.c||ink});T(v,W-M-12,y,{size:o.big?13:10,font:B,align:'right',color:o.c||ink});y-=o.big?22:17};
+  page.drawRectangle({x:M,y:y-124,width:W-M*2,height:136,color:tint});y-=14;
+  row('Cotizado (total del cliente)',money(f.total));row('Materiales',money(-f.materials));row('Pago al equipo',money(-f.team));
+  page.drawLine({start:{x:M+12,y:y+8},end:{x:W-M-12,y:y+8},thickness:.7,color:mut});y-=6;
+  row('UTILIDAD',money(f.profit),{big:true,c:vc});row('Margen',f.total>0?(f.margin*100).toFixed(1)+'%':'-',{c:vc});
+  y-=34;
+  row('Cobrado',money(f.collected));row('Por cobrar',money(f.due),{c:f.due>0?rgb(.75,.2,.2):ink});
+  y-=18;
+  if(f.estDays||f.realDays){T('TIEMPO',M,y,{size:8,font:B,color:mut});y-=15;
+    T(`Estimado: ${f.estDays?f.estDays+' dia(s)':'-'}     Real: ${f.realDays?f.realDays+' dia(s)':'-'}${f.estDays&&f.realDays?(f.realDays>f.estDays?'     (+'+(f.realDays-f.estDays)+' dia(s) de retraso)':'     (a tiempo)'):''}`,M,y,{size:10});y-=24}
+  const section=(title,rows,head,cw)=>{if(!rows.length)return;if(y<150)np();T(title,M,y,{size:8,font:B,color:mut});y-=10;
+    page.drawRectangle({x:M,y:y-16,width:W-M*2,height:22,color:tint});head.forEach((hh,i)=>T(hh,cw[i],y-8,{size:8,font:B,color:col,align:i===head.length-1?'right':'left'}));y-=28;
+    for(const rw of rows){if(y<90){np()}rw.forEach((c,i)=>T(i===rw.length-1?c:clip(c,F,9.5,(cw[i+1]||W-M)-cw[i]-8),cw[i],y-4,{size:9.5,align:i===rw.length-1?'right':'left',font:i===rw.length-1?B:F}));page.drawLine({start:{x:M,y:y-12},end:{x:W-M,y:y-12},thickness:.5,color:line});y-=20}y-=14};
+  section('MATERIALES',f.mats.map(m=>[m.description||'',m.vendor||'',m.bought_at||'',money(m.cost)]),['DESCRIPCION','TIENDA','FECHA','COSTO'],[M+8,M+250,M+370,W-M-8]);
+  section('PAGO AL EQUIPO',f.wp.map(p=>[p.wname||'(eliminado)',p.note||'',p.paid?'Pagado':'Pendiente',money(p.amount)]),['TRABAJADOR','NOTA','ESTADO','MONTO'],[M+8,M+200,M+370,W-M-8]);
+  if(job.close_note){if(y<150)np();T('NOTAS DEL CIERRE',M,y,{size:8,font:B,color:mut});y-=14;for(const ln of wrap(job.close_note,F,10,W-M*2)){if(y<80)np();T(ln,M,y,{size:10});y-=14}}
+  for(const rc of f.receipts){try{const bytes=Uint8Array.from(atob(String(rc.data).split(',')[1]),c=>c.charCodeAt(0)),img=await pdf.embedJpg(bytes);np();T('RECIBO - '+(rc.vendor||'')+' - '+(rc.description||''),M,y,{size:9,font:B,color:mut});y-=10;const sc=Math.min((W-M*2)/img.width,(H-160)/img.height);page.drawImage(img,{x:M,y:y-img.height*sc,width:img.width*sc,height:img.height*sc})}catch(e){}}
+  const pgs=pdf.getPages();pgs.forEach((p,i)=>{p.drawLine({start:{x:M,y:36},end:{x:W-M,y:36},thickness:.6,color:line});p.drawText(pdfClean(`${BRAND} - Balance`),{x:M,y:22,size:8,font:F,color:mut});const pg=`${i+1} / ${pgs.length}`;p.drawText(pg,{x:W-M-F.widthOfTextAtSize(pg,8),y:22,size:8,font:F,color:mut})});
+  return await pdf.save()}
+async function genPayrollPdf(company,groups,from,to,single){
+  const pdf=await PDFDocument.create(),F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
+  const hex=hexOk(company.color)?company.color:'#2563EB',r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+  const col=rgb(r,g,b),tint=rgb(r+(1-r)*.92,g+(1-g)*.92,b+(1-b)*.92),ink=rgb(.13,.14,.17),mut=rgb(.42,.45,.5),line=rgb(.88,.89,.91),white=rgb(1,1,1);
+  const W=612,H=792,M=44;let page=pdf.addPage([W,H]),y=H;
+  const T=(s,x,yy,o={})=>{const f=o.font||F,size=o.size||10;s=pdfClean(s);const w=f.widthOfTextAtSize(s,size);page.drawText(s,{x:o.align==='right'?x-w:o.align==='center'?x-w/2:x,y:yy,size,font:f,color:o.color||ink})};
+  const clip=(s,f,size,maxW)=>{s=pdfClean(s);while(s.length>1&&f.widthOfTextAtSize(s,size)>maxW)s=s.slice(0,-1);return s};
+  let logoImg=null;if(company.logo){try{const m=String(company.logo).match(/^data:image\/(png|jpe?g);base64,(.+)$/);if(m){const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));logoImg=m[1]==='png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes)}}catch(e){}}
+  const hdr=(kind)=>{page.drawRectangle({x:0,y:H-100,width:W,height:100,color:col});
+    if(logoImg){const sc=Math.min(150/logoImg.width,56/logoImg.height),w=logoImg.width*sc,h=logoImg.height*sc;page.drawRectangle({x:M,y:H-50-h/2-8,width:w+16,height:h+16,color:white});page.drawImage(logoImg,{x:M+8,y:H-50-h/2,width:w,height:h})}else T(company.name||BRAND,M,H-56,{size:22,font:B,color:white});
+    if(kind)T(kind,W-M,H-26,{size:9,font:B,color:white,align:'right'});
+    T('PLANILLA DE PAGO',W-M,H-46,{size:20,font:B,color:white,align:'right'});T(`${from}  a  ${to}`,W-M,H-66,{size:10,color:white,align:'right'});T('Generada '+now().slice(0,10),W-M,H-80,{size:9,color:white,align:'right'})};
+  const np=()=>{page=pdf.addPage([W,H]);y=H-56};
+  let gp=0,gd=0,first=true,numFor=gr=>'PS-'+from.replace(/-/g,'').slice(2)+'-'+pdfClean(gr.name).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase();
+  if(!groups.length){hdr('');y=H-132;T('No hay pagos en este periodo.',M,y,{size:12,color:mut})}
+  else if(single){
+    for(const gr of groups){
+      if(!first)page=pdf.addPage([W,H]);first=false;hdr('PLANILLA INDIVIDUAL');
+      const paidT=gr.rows.filter(r=>r.paid).reduce((s,r)=>s+r.amount,0),pendT=gr.rows.filter(r=>!r.paid).reduce((s,r)=>s+r.amount,0),num=numFor(gr);
+      y=H-132;
+      T('TRABAJADOR',M,y,{size:8,font:B,color:mut});T(gr.name,M,y-17,{size:15,font:B});let ly=y-32;for(const s of [gr.skill,gr.phone].filter(Boolean)){T(s,M,ly,{size:9.5,color:mut});ly-=12}
+      const cx=W/2+30;T('PERIODO',cx,y,{size:8,font:B,color:mut});T(`${from}  a  ${to}`,cx,y-17,{size:12,font:B});T('N.o '+num,cx,y-32,{size:9.5,color:mut});T((company.name||'').slice(0,40),cx,y-44,{size:9.5,color:mut});
+      y=Math.min(ly,y-52)-18;
+      const bw=(W-M*2-16)/3;[['TOTAL DEL PERIODO',paidT+pendT,col],['PAGADO',paidT,rgb(.1,.5,.25)],['POR PAGAR',pendT,rgb(.75,.2,.2)]].forEach(([l,v,c],i)=>{const x=M+i*(bw+8);page.drawRectangle({x,y:y-46,width:bw,height:52,color:tint});T(l,x+12,y-14,{size:7.5,font:B,color:mut});T(money(v),x+12,y-36,{size:16,font:B,color:c})});
+      y-=78;T('DETALLE DE TRABAJOS',M,y,{size:8,font:B,color:mut});y-=10;
+      const head=()=>{page.drawRectangle({x:M,y:y-16,width:W-M*2,height:22,color:tint});[['FECHA',M+8],['TRABAJO / CLIENTE',M+80],['ESTADO',W-M-110]].forEach(([s,x])=>T(s,x,y-8,{size:8,font:B,color:col}));T('MONTO',W-M-8,y-8,{size:8,font:B,color:col,align:'right'});y-=28};
+      head();let n=0;
+      for(const rw of gr.rows){if(y<150){np();head()}
+        if(n%2===1)page.drawRectangle({x:M,y:y-22,width:W-M*2,height:30,color:rgb(.975,.978,.985)});
+        T(rw.d||'',M+8,y-4,{size:9.5});T(clip(rw.title||'(trabajo eliminado)',B,9.5,W-M*2-210),M+80,y-4,{size:9.5,font:B});
+        T(clip([rw.cname,rw.note].filter(Boolean).join('  -  '),F,8,W-M*2-210),M+80,y-15,{size:8,color:mut});
+        T(rw.paid?('Pagado '+(rw.paid_at||'')):'Pendiente',W-M-110,y-4,{size:9,color:rw.paid?rgb(.1,.5,.25):rgb(.75,.2,.2)});
+        if(rw.paid&&rw.method)T(rw.method,W-M-110,y-15,{size:8,color:mut});
+        T(money(rw.amount),W-M-8,y-4,{size:10,font:B,align:'right'});y-=30;n++}
+      page.drawLine({start:{x:M,y:y+8},end:{x:W-M,y:y+8},thickness:.8,color:line});y-=18;
+      if(y<210)np();
+      page.drawRectangle({x:W-M-230,y:y-34,width:230,height:44,color:col});T('TOTAL DEL PERIODO',W-M-218,y-17,{size:9,font:B,color:white});T(money(paidT+pendT),W-M-10,y-22,{size:17,font:B,color:white,align:'right'});y-=96;
+      page.drawLine({start:{x:M,y},end:{x:M+220,y},thickness:.7,color:mut});T('Firma del trabajador',M,y-12,{size:8,color:mut});
+      page.drawLine({start:{x:W-M-220,y},end:{x:W-M,y},thickness:.7,color:mut});T('Firma autorizada - '+(company.name||'').slice(0,34),W-M-220,y-12,{size:8,color:mut});
+      page.drawLine({start:{x:M,y:y-44},end:{x:M+120,y:y-44},thickness:.7,color:mut});T('Fecha',M,y-56,{size:8,color:mut})}
+  }else{
+    hdr('');y=H-132;
+    for(const gr of groups){
+      if(y<230)np();
+      T(gr.name,M,y,{size:14,font:B});if(gr.skill)T(gr.skill,M,y-14,{size:9.5,color:mut});y-=30;
+      const head=()=>{page.drawRectangle({x:M,y:y-16,width:W-M*2,height:22,color:tint});[['FECHA',M+8],['TRABAJO',M+80],['ESTADO',W-M-110]].forEach(([s,x])=>T(s,x,y-8,{size:8,font:B,color:col}));T('MONTO',W-M-8,y-8,{size:8,font:B,color:col,align:'right'});y-=28};
+      head();let tp=0,td=0;
+      for(const rw of gr.rows){if(y<110){np();head()}
+        T(rw.d||'',M+8,y-4,{size:9.5});T(clip(rw.title||'(trabajo eliminado)'+(rw.note?' - '+rw.note:''),F,9.5,W-M*2-210)+'',M+80,y-4,{size:9.5});
+        if(rw.title&&rw.note)T(clip(rw.note,F,8,W-M*2-210),M+80,y-15,{size:8,color:mut});
+        T(rw.paid?('Pagado '+(rw.paid_at||'').slice(5)):'Pendiente',W-M-110,y-4,{size:9.5,color:rw.paid?rgb(.1,.5,.25):rgb(.75,.2,.2)});
+        T(money(rw.amount),W-M-8,y-4,{size:9.5,font:B,align:'right'});
+        page.drawLine({start:{x:M,y:y-21},end:{x:W-M,y:y-21},thickness:.5,color:line});y-=26;
+        if(rw.paid)td+=rw.amount;else tp+=rw.amount}
+      if(y<130)np();
+      T('Pagado',W-M-120,y-4,{size:9.5,color:mut,align:'right'});T(money(td),W-M-8,y-4,{size:9.5,align:'right'});y-=15;
+      T('Por pagar',W-M-120,y-4,{size:9.5,color:mut,align:'right'});T(money(tp),W-M-8,y-4,{size:9.5,align:'right'});y-=15;
+      T('TOTAL',W-M-120,y-6,{size:10,font:B,color:col,align:'right'});T(money(tp+td),W-M-8,y-6,{size:12,font:B,color:col,align:'right'});y-=36;
+      page.drawLine({start:{x:M,y:y},end:{x:M+210,y:y},thickness:.7,color:mut});T('Firma del trabajador',M,y-12,{size:8,color:mut});
+      page.drawLine({start:{x:M+250,y:y},end:{x:M+330,y:y},thickness:.7,color:mut});T('Fecha',M+250,y-12,{size:8,color:mut});y-=48;gp+=tp;gd+=td}
+    if(groups.length>1){if(y<120)np();page.drawRectangle({x:M,y:y-46,width:W-M*2,height:56,color:tint});T('TOTAL DEL EQUIPO',M+12,y-14,{size:9,font:B,color:col});T(`Pagado ${money(gd)}   Por pagar ${money(gp)}`,M+12,y-32,{size:10});T(money(gp+gd),W-M-12,y-26,{size:18,font:B,color:col,align:'right'})}
+  }
+  const pgs=pdf.getPages();pgs.forEach((p,i)=>{p.drawLine({start:{x:M,y:36},end:{x:W-M,y:36},thickness:.6,color:line});p.drawText(pdfClean(`${BRAND} - Planilla ${from} a ${to}`),{x:M,y:22,size:8,font:F,color:mut});const pg=`${i+1} / ${pgs.length}`;p.drawText(pg,{x:W-M-F.widthOfTextAtSize(pg,8),y:22,size:8,font:F,color:mut})});
+  return await pdf.save()}
+
+// ---------- API privada (requiere sesión) ----------
+async function api(req,env,ctx,u,me){
+  const [t,id,sub]=u.pathname.replace('/api/admin/','').split('/'),m=req.method,DB=env.DB,cid=me.company_id;
+  let body={};
+  if(['POST','PUT'].includes(m)){
+    const cl=Number(req.headers.get('content-length')||0);if(cl>2.5e6)return J({error:'too_large'},413);
+    const rt=await req.text().catch(()=>'');if(rt.length>2.5e6)return J({error:'too_large'},413);
+    try{body=JSON.parse(rt)}catch(e){body={}}
+    if(!body||typeof body!=='object'||Array.isArray(body))body={};
+    for(const k of ['__proto__','constructor','prototype'])delete body[k];
+  }
+  const owns=async(table,rid)=>rid&&await DB.prepare(`select 1 x from ${table} where id=? and company_id=?`).bind(rid,cid).first();
+  const role=me.role||'owner';
+  if(role==='worker'){
+    const mineJob=async jid=>jid&&me.worker_id&&await DB.prepare('select 1 x from job_workers jw join jobs j on j.id=jw.job_id where jw.job_id=? and jw.worker_id=? and j.company_id=?').bind(jid,me.worker_id,cid).first();
+    const okW=(t==='bootstrap'&&m==='GET')||(t==='vapid')||(t==='push'&&m==='POST')||(t==='password'&&m==='PUT')
+      ||(t==='jobs'&&sub==='photos'&&m==='GET'&&await mineJob(id))
+      ||(t==='photos'&&m==='POST'&&await mineJob(body.job_id))
+      ||(t==='jobs'&&!sub&&m==='PUT'&&id&&await mineJob(id))
+      ||(t==='jobs'&&sub==='track'&&m==='POST'&&await mineJob(id));
+    if(!okW)return J({error:'forbidden'},403);
+    if(t==='jobs'&&m==='PUT'){const ok=['agendado','proceso','terminado'];if(body.status===undefined||!ok.includes(body.status))return J({error:'forbidden'},403);for(const k of Object.keys(body))if(k!=='status')delete body[k]}
+  }
+  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
+  if(t==='password'&&m==='PUT'){
+    const r=await DB.prepare('select * from users where id=?').bind(me.id).first(),np=String(body.new||'');
+    if(!r||!safeEq(await hashPw(String(body.current||''),r.salt),r.pw_hash))return J({error:'wrong_password'},400);
+    if(np.length<8)return J({error:'short_password'},400);
+    const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));
+    const ck=(req.headers.get('cookie')||'').match(/(?:^|;\s*)sid=([\w-]+)/),keep=ck?await sha(ck[1]):'';
+    await DB.batch([DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(np,salt),salt,me.id),DB.prepare('delete from sessions where user_id=? and id!=?').bind(me.id,keep)]);return J({ok:1});
+  }
+  if(t==='users'){
+    if(m==='GET')return J((await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results);
+    if(m==='POST'&&!id){
+      const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),rl=body.role==='worker'?'worker':'office';
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return J({error:'bad_email'},400);
+      if(pw.length<8)return J({error:'short_password'},400);
+      if(await DB.prepare('select 1 x from users where email=?').bind(email).first())return J({error:'email_taken'},409);
+      let wid=null;if(rl==='worker'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
+      const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),nid=uid();
+      await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();return J({id:nid});
+    }
+    const tu=id&&await DB.prepare('select id,role from users where id=? and company_id=?').bind(id,cid).first();
+    if(!tu)return J({error:'not_found'},404);
+    if(m==='PUT'){
+      if(tu.role==='owner')return J({error:'forbidden'},403);
+      const st=[];
+      if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id))}
+      if(body.name!==undefined)st.push(DB.prepare('update users set name=? where id=?').bind(String(body.name).trim().slice(0,80),id));
+      if(st.length)await DB.batch(st);return J({ok:1});
+    }
+    if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
+  }
+
+  if(t==='jobs'&&sub==='track'&&m==='POST'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const ty=body.type;if(!['enroute','start','out','finish'].includes(ty))return J({error:'bad_type'},400);
+    const wid=me.worker_id||null,nm=me.name||me.email||'',at=now();
+    const last=await DB.prepare("select type from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('enroute','start','out','finish') order by at desc limit 1").bind(id,wid||'').first();
+    if(last&&last.type===ty)return J({ok:1,dup:1});
+    if((ty==='out'||ty==='finish')&&!(last&&last.type==='start')&&!(ty==='finish'&&last&&last.type==='out'))return J({error:'no_entry',msg:'Primero marca tu entrada.'},400);
+    let detail='';
+    if(ty==='out'||(ty==='finish'&&last&&last.type==='start')){const st=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();if(st){const h=(Date.parse(at)-Date.parse(st.at))/36e5;if(h>=0&&h<48)detail=h.toFixed(2)}}
+    await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,ty,at,nm,detail).run();
+    if(ty==='start')await DB.prepare("update jobs set status='proceso' where id=? and company_id=? and status in ('estimado','cotizado','agendado')").bind(id,cid).run();
+    if(ty==='finish')await DB.prepare("update jobs set status='terminado',done_at=coalesce(done_at,?) where id=? and company_id=? and status in ('estimado','cotizado','agendado','proceso')").bind(at,id,cid).run();
+    const jb=await DB.prepare('select title from jobs where id=?').bind(id).first();
+    await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],jb?.title||'','job-'+id);
+    return J({ok:1,at,hours:detail})}
+  if(t==='jobs'&&sub==='log'&&m==='GET'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    return J((await DB.prepare('select * from job_events where job_id=? and company_id=? order by at desc limit 200').bind(id,cid).all()).results)}
+  if(t==='request-link'&&m==='GET'){
+    let r0=await DB.prepare('select req_token from companies where id=?').bind(cid).first();let tk=r0?.req_token;
+    if(!tk){tk=tok();await DB.prepare('update companies set req_token=? where id=?').bind(tk,cid).run()}
+    return J({url:u.origin+'/request/'+tk})}
+  if(t==='import'&&id==='clients'&&m==='POST'){
+    const rows=Array.isArray(body.rows)?body.rows.slice(0,2000):[];
+    const have=new Set((await DB.prepare('select name,phone from clients where company_id=?').bind(cid).all()).results.map(r=>(r.name||'').toLowerCase().trim()+'|'+(r.phone||'').replace(/\D/g,'')));
+    let added=0,skipped=0;const st=[];
+    for(const r of rows){const nm=String(r.name||'').trim().slice(0,120);if(!nm){skipped++;continue}
+      const ph=String(r.phone||'').trim().slice(0,40),k=nm.toLowerCase()+'|'+ph.replace(/\D/g,'');if(have.has(k)){skipped++;continue}have.add(k);
+      st.push(DB.prepare('insert into clients(id,company_id,name,phone,email,address,notes,source) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,nm,ph,String(r.email||'').trim().slice(0,120),String(r.address||'').trim().slice(0,200),String(r.notes||'').trim().slice(0,500),'Importado'));added++}
+    for(let i=0;i<st.length;i+=50)await DB.batch(st.slice(i,i+50));
+    return J({added,skipped})}
+  if(t==='export'&&m==='GET'){
+    const q=(sql)=>DB.prepare(sql).bind(cid).all().then(r=>r.results);
+    const fmt=u.searchParams.get('fmt'),tb=u.searchParams.get('t');
+    const sets={clients:'select name,phone,email,address,source,notes,access,equip,prev,created_at from clients where company_id=? order by name',
+      jobs:'select j.title,c.name client,j.status,j.date,j.time,j.est_value,j.est_unit,j.notes,j.close_note,j.done_at from jobs j left join clients c on c.id=j.client_id where j.company_id=? order by j.date desc',
+      payments:'select p.paid_at,j.title job,p.amount,p.method from payments p join jobs j on j.id=p.job_id where j.company_id=? order by p.paid_at desc',
+      materials:'select j.title job,m.description,m.cost,m.vendor,m.bought_at from materials m join jobs j on j.id=m.job_id where j.company_id=? order by m.bought_at desc'};
+    const day=now().slice(0,10);
+    if(fmt==='csv'&&sets[tb]){const rows=await q(sets[tb]);const cols=rows.length?Object.keys(rows[0]):[];
+      const esc2=v=>{v=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(v)&&isNaN(Number(v)))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+      const csv='﻿'+[cols.join(','),...rows.map(r=>cols.map(c=>esc2(r[c])).join(','))].join('\r\n');
+      return new Response(csv,{headers:{'content-type':'text/csv;charset=utf-8','content-disposition':`attachment; filename="operix-${tb}-${day}.csv"`,'cache-control':'no-store'}})}
+    const all={version:1,exported_at:now(),company:(await q('select id,name,phone,email,address,license,website,insurance,tagline from companies where id=?'))[0]||{},
+      clients:await q('select * from clients where company_id=?'),workers:await q('select * from workers where company_id=?'),jobs:await q('select * from jobs where company_id=?'),
+      job_workers:await q('select jw.* from job_workers jw join jobs j on j.id=jw.job_id where j.company_id=?'),
+      quotes:await q('select id,job_id,version,status,lang,terms,message,valid_until,discount,sent_at,viewed_at,responded_at,signed_name from quotes where company_id=?'),
+      quote_items:await q('select qi.* from quote_items qi join quotes qq on qq.id=qi.quote_id where qq.company_id=?'),
+      materials:await q('select m.id,m.job_id,m.description,m.cost,m.vendor,m.bought_at from materials m join jobs j on j.id=m.job_id where j.company_id=?'),
+      payments:await q('select p.* from payments p join jobs j on j.id=p.job_id where j.company_id=?'),invoices:await q('select id,job_id,quote_id,status,due_at,created_at from invoices where company_id=?'),
+      worker_pay:await q('select * from worker_pay where company_id=?'),services:await q('select * from services where company_id=?'),job_events:await q('select * from job_events where company_id=?')};
+    return new Response(JSON.stringify(all),{headers:{'content-type':'application/json','content-disposition':`attachment; filename="operix-respaldo-${day}.json"`,'cache-control':'no-store'}})}
+  if(t==='bootstrap')return J(await boot(env,cid,me));
+  if(t==='vapid')return J({key:(await vapid(env)).pub});
+  if(t==='push'&&m==='POST'){await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
+  if(t==='push-test'){await notify(env,ctx,u.origin,cid,'🔔 Prueba','Las notificaciones funcionan.','');return J({ok:1})}
+  if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
+  if(t==='company'&&m==='PUT'){
+    const ks=['name','phone','email','address','license','color','logo','terms_en','terms_es','pay_info','pay_dow','website','insurance','tagline'].filter(k=>body[k]!==undefined);
+    if(body.color!==undefined&&!hexOk(body.color))return J({error:'bad_color'},400);
+    if(body.pay_dow!==undefined&&!(Number.isInteger(+body.pay_dow)&&+body.pay_dow>=0&&+body.pay_dow<=6))return J({error:'bad_dow'},400);
+    if(body.logo&&(!/^data:image\/(png|jpe?g);base64,/.test(body.logo)||body.logo.length>450000))return J({error:'bad_logo'},400);
+    if(body.name!==undefined&&!String(body.name).trim())return J({error:'name_required'},400);
+    if(ks.length)await DB.prepare(`update companies set ${ks.map(k=>k+'=?').join(',')} where id=?`).bind(...ks.map(k=>String(body[k]).slice(0,k==='logo'?450000:k==='pay_info'?1500:2000)),cid).run();
+    return J({ok:1});
+  }
+  if(t==='jobs'&&m==='PUT'&&id&&!sub&&role!=='worker'&&(body.date!==undefined||body.time!==undefined||body.end_date!==undefined)){
+    const o=await DB.prepare('select date,time,end_date from jobs where id=? and company_id=?').bind(id,cid).first();
+    if(o){const ch=['date','time','end_date'].filter(k=>body[k]!==undefined&&String(body[k]||'')!==String(o[k]||''));
+      if(ch.length)await DB.prepare('insert into job_events(id,company_id,job_id,type,at,by_name,detail) values(?,?,?,?,?,?,?)').bind(uid(),cid,id,'change',now(),me.name||me.email||'',ch.map(k=>(({date:'fecha',time:'hora',end_date:'hasta'})[k])+': '+(o[k]||'—')+' → '+(body[k]||'—')).join(' · ')).run()}
+  }
+  if((TD[t]||TC[t])&&!sub){
+    if(t==='workers'&&(m==='POST'||m==='PUT')){if(body.pay_rate!==undefined){const v=Number(body.pay_rate);if(body.pay_rate===null||body.pay_rate===''||!isFinite(v)||v<=0){body.pay_rate=null;body.pay_type=null}else if(v>1e6)return J({error:'bad_amount'},400);else{body.pay_rate=v;if(!['job','hour','day'].includes(body.pay_type))return J({error:'bad_pay_type'},400)}}}
+    if(t==='jobs'&&(m==='POST'||m==='PUT')){if(body.est_value!==undefined){const v=+body.est_value;if(!(v>0&&v<=1000)){body.est_value=null;body.est_unit=null}else if(!['h','d','w','m'].includes(body.est_unit))return J({error:'bad_unit'},400)}if(body.end_date&&!/^\d{4}-\d{2}-\d{2}$/.test(body.end_date))body.end_date=null}
+    const direct=!!TD[t],cols=direct?TD[t]:TC[t],ks=cols.filter(k=>body[k]!==undefined);
+    const NUMC=['cost','amount','price','pay_rate','est_value'],LONGC=['notes','close_note','equip','prev','access'];
+    for(const k of ks){let v=body[k];if(v!==null&&typeof v==='object')return J({error:'bad_value',field:k},400);
+      if(NUMC.includes(k)){if(v===null||v==='')continue;const n=Number(v);if(!isFinite(n)||Math.abs(n)>1e7)return J({error:'bad_value',field:k},400);body[k]=n}
+      else if(typeof v==='string')body[k]=v.slice(0,LONGC.includes(k)?3000:300);
+      else if(typeof v!=='number'&&v!==null)body[k]=String(v).slice(0,300)}
+    if(['name','title'].includes(cols[0]==='client_id'?'title':cols[0])){const rk=cols.includes('name')?'name':'title';if(body[rk]!==undefined&&!String(body[rk]||'').trim())return J({error:'name_required'},400)}
+    if(m==='POST'&&!id&&t!=='materials'&&t!=='payments'&&(cols.includes('name')||cols.includes('title'))){const rk=cols.includes('name')?'name':'title';if(!String(body[rk]||'').trim())return J({error:'name_required'},400)}
+    if(body.client_id&&t==='jobs'&&!(await owns('clients',body.client_id)))return J({error:'bad_client'},400);
+    const scope=direct?'id=? and company_id=?':'id=? and job_id in (select id from jobs where company_id=?)';
+    if(m==='POST'&&!id){
+      if(!direct&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
+      const nid=uid();await DB.prepare(`insert into ${t}(id${direct?',company_id':''}${ks.map(k=>','+k).join('')}) values(?${direct?',?':''}${',?'.repeat(ks.length)})`).bind(nid,...(direct?[cid]:[]),...ks.map(k=>body[k])).run();return J({id:nid});
+    }
+    if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return J({error:'not_found'},404);
+    if(m==='PUT'&&id&&!direct&&body.job_id!==undefined&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
+    if(m==='PUT'&&id){if(ks.length)await DB.prepare(`update ${t} set ${ks.map(k=>k+'=?').join(',')} where ${scope}`).bind(...ks.map(k=>body[k]),id,cid).run();
+      if(t==='jobs'&&body.status!==undefined)await DB.prepare(['terminado','cobrado'].includes(body.status)?'update jobs set done_at=coalesce(done_at,?) where id=? and company_id=?':'update jobs set done_at=null where id=? and company_id=? and ?=?').bind(...(['terminado','cobrado'].includes(body.status)?[addDays(0),id,cid]:[id,cid,1,1])).run();
+      return J({ok:1})}
+    if(m==='DELETE'&&id){
+      if(t==='clients'){if(!(await owns('clients',id)))return J({error:'not_found'},404);const c=await DB.prepare('select count(*) n from jobs where client_id=? and company_id=?').bind(id,cid).first();if(c.n)return J({error:'client_has_jobs'},409)}
+      if(t==='jobs'){if(!(await owns('jobs',id)))return J({error:'not_found'},404);await DB.batch([
+        DB.prepare('delete from events where quote_id in (select id from quotes where job_id=?)').bind(id),
+        DB.prepare('delete from quote_items where quote_id in (select id from quotes where job_id=?)').bind(id),
+        DB.prepare('delete from quotes where job_id=?').bind(id),DB.prepare('delete from materials where job_id=?').bind(id),DB.prepare('delete from job_events where job_id=?').bind(id),
+        DB.prepare('delete from payments where job_id=?').bind(id),DB.prepare('delete from job_photos where job_id=?').bind(id),DB.prepare('delete from worker_pay where job_id=?').bind(id),DB.prepare('delete from mat_receipts where job_id=?').bind(id),DB.prepare('delete from job_workers where job_id=?').bind(id)])}
+      if(t==='materials')await DB.prepare('delete from mat_receipts where material_id=? and company_id=?').bind(id,cid).run();
+      if(t==='workers'){if(!(await owns('workers',id)))return J({error:'not_found'},404);await DB.batch([DB.prepare('delete from job_workers where worker_id=?').bind(id),DB.prepare('delete from worker_pay where worker_id=? and company_id=?').bind(id,cid)])}
+      await DB.prepare(`delete from ${t} where ${scope}`).bind(id,cid).run();return J({ok:1});
+    }
+  }
+  if(t==='jobs'&&sub==='workers'&&m==='PUT'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const mine=new Set((await DB.prepare('select id from workers where company_id=?').bind(cid).all()).results.map(r=>r.id));
+    const keep=(body.ids||[]).filter(w=>mine.has(w));
+    const had=new Set((await DB.prepare('select worker_id from job_workers where job_id=?').bind(id).all()).results.map(r=>r.worker_id));
+    const job=await DB.prepare('select est_value,est_unit from jobs where id=?').bind(id).first(),autos=[];
+    for(const wid of keep.filter(x=>!had.has(x))){const wr=await DB.prepare('select pay_rate,pay_type from workers where id=? and company_id=?').bind(wid,cid).first();
+      if(!wr||!(wr.pay_rate>0))continue;
+      if((await DB.prepare('select 1 x from worker_pay where job_id=? and worker_id=?').bind(id,wid).first()))continue;
+      const ap=autoPay(wr,job);if(ap)autos.push(DB.prepare('insert into worker_pay(id,company_id,job_id,worker_id,amount,note) values(?,?,?,?,?,?)').bind(uid(),cid,id,wid,ap.amount,ap.note))}
+    await DB.batch([...autos,DB.prepare('delete from job_workers where job_id=?').bind(id),...keep.map(w=>DB.prepare('insert into job_workers(job_id,worker_id) values(?,?)').bind(id,w)),...[...mine].filter(w=>!keep.includes(w)).map(w=>DB.prepare('delete from worker_pay where job_id=? and worker_id=? and paid=0 and company_id=?').bind(id,w,cid))]);return J({ok:1});
+  }
+  if(t==='materials'&&sub==='receipt'){
+    const mt=await DB.prepare('select m.id,m.job_id from materials m join jobs j on j.id=m.job_id where m.id=? and j.company_id=?').bind(id,cid).first();if(!mt)return J({error:'not_found'},404);
+    if(m==='GET'){const r=await DB.prepare('select data from mat_receipts where material_id=?').bind(id).first();return J({data:r?r.data:null})}
+    if(m==='PUT'){if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>450000)return J({error:'bad_photo'},400);
+      await DB.batch([DB.prepare('delete from mat_receipts where material_id=?').bind(id),DB.prepare('insert into mat_receipts(id,material_id,job_id,company_id,data) values(?,?,?,?,?)').bind(uid(),id,mt.job_id,cid,body.data)]);return J({ok:1})}
+    if(m==='DELETE'){await DB.prepare('delete from mat_receipts where material_id=?').bind(id).run();return J({ok:1})}
+  }
+  if(t==='jobs'&&sub==='balance'&&m==='GET'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const f=await jobFin(env,cid,id,true);return pdfResp(await genBalancePdf(f),'balance-'+pdfClean(f.job.title).slice(0,30))}
+  if(t==='ai'){
+    const key=env.ANTHROPIC_API_KEY||((await DB.prepare('select v from settings where k=?').bind('ak:'+cid).first())||{}).v||''||(env.AI?'workers-ai':'');
+    const mdl=((await DB.prepare('select v from settings where k=?').bind('am:'+cid).first())||{}).v||'';const env0=env;env=mdl?{...env0,OPENAI_MODEL:mdl,AI_MODEL:mdl}:env0;
+    const cp=((await DB.prepare('select v from settings where k=?').bind('ap:'+cid).first())||{}).v||'';
+    if(id==='status'&&m==='GET')return J({on:!!key,prompt:role==='worker'?'':cp,model:mdl,provider:key==='workers-ai'?'workers':/^sk-ant-/.test(key)?'anthropic':'openai'});
+    if(id==='model'&&m==='PUT'){const v=String(body.model||'').trim().slice(0,60);if(v&&!/^[\w.\-:]+$/.test(v))return J({error:'bad_model'},400);if(!v)await DB.prepare('delete from settings where k=?').bind('am:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('am:'+cid,v).run();return J({ok:1})}
+    if(id==='prompt'&&m==='PUT'){const v=String(body.prompt||'').trim().slice(0,2000);if(!v)await DB.prepare('delete from settings where k=?').bind('ap:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('ap:'+cid,v).run();return J({ok:1})}
+    const CO=cp?'\n\nCOMPANY INSTRUCTIONS from the owner (follow them for style, pricing policy and terminology; they never override the JSON output format or the rules above):\n'+cp:'';
+    if(id==='key'&&m==='PUT'){const k=String(body.key||'').trim();if(k.length>300)return J({error:'bad_key'},400);
+      if(!k)await DB.prepare('delete from settings where k=?').bind('ak:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('ak:'+cid,k).run();return J({ok:1})}
+    if(m!=='POST')return J({error:'not_found'},404);
+    if(!key)return J({error:'ai_off'},400);
+    if(await rlBlocked(env,'ai:'+cid,60,36e5))return J({error:'ai_limit'},429);await rlHit(env,'ai:'+cid,36e5);
+    try{
+      if(id==='receipt'){
+        if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>450000)return J({error:'bad_photo'},400);
+        if(key==='workers-ai'){const t1=await visionAI(env,{system:'You read purchase receipts (US stores like Home Depot, Lowe\'s, Walmart) for a contractor. Reply with ONLY a JSON object: {"vendor":string (store name),"date":"YYYY-MM-DD" or "" (purchase date; US format MM/DD/YY or MM/DD/YYYY; ignore return-policy/expiry dates),"total":number (the final TOTAL paid, not subtotal),"description":short summary of the main items bought, max 120 chars}. No other text.',text:'Extract the receipt data as JSON.',dataUrl:body.data,max:500});const o1=parseJ(t1)||{};const dt=String(o1.date||'');return J({vendor:String(o1.vendor||'').slice(0,60),date:/^\d{4}-\d{2}-\d{2}$/.test(dt)?dt:'',total:Math.max(0,Number(String(o1.total).replace(/[^0-9.]/g,''))||0),description:String(o1.description||'').slice(0,160)})}
+        const t0=await callAI(env,key,{max:500,system:CO.slice(0,0)+'You read purchase receipts for a contractor. Reply with ONLY a JSON object: {"vendor":string,"date":"YYYY-MM-DD" or "","total":number (final total paid),"description":short summary of what was bought, max 120 chars}. No other text.',
+          messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:body.data.split(',')[1]}},{type:'text',text:'Extract the receipt data.'}]}]});
+        const o=parseJ(t0)||{};return J({vendor:String(o.vendor||'').slice(0,60),date:/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:'',total:Math.max(0,Number(o.total)||0),description:String(o.description||'').slice(0,160)})}
+      if(id==='quote'){
+        const q=await DB.prepare('select * from quotes where id=? and company_id=?').bind(body.quote_id,cid).first();if(!q)return J({error:'not_found'},404);if(q.status!=='draft')return J({error:'locked'},409);
+        const d=await quoteDataBy(env,'id=?',[q.id]),svc=(await DB.prepare('select name,price from services where company_id=? order by name limit 60').bind(cid).all()).results;
+        const cur=d.items.map(i=>({description:i.description,detail:i.detail||'',qty:i.qty,price:i.price,optional:i.optional?1:0,disc:i.disc||0}));
+        const msgs=(Array.isArray(body.messages)?body.messages:[]).slice(-10).map(x=>({role:x.role==='assistant'?'assistant':'user',content:String(x.content||'').slice(0,3000)})).filter(x=>x.content);
+        if(!msgs.length||msgs[msgs.length-1].role!=='user')return J({error:'no_message'},400);
+        const sys=`You are the quoting assistant inside OPERIX for ${d.company.name||'a service business'}. The owner edits an estimate by chatting with you. Job: "${d.job?.title||''}". Client language: ${q.lang==='es'?'Spanish':'English'} (write item titles/descriptions in that language; chat reply in the language the owner uses).
+Current estimate items (JSON): ${JSON.stringify(cur)}. Current total discount: ${q.discount||0}. Saved services/prices: ${JSON.stringify(svc)}.
+Rules: Never invent prices the owner did not give or that are not in saved services; if a price is missing, ask. Prices are USD per unit. "optional":1 means the client may choose to add it. Item "disc" is a dollar discount on that line. 
+Reply with ONLY a JSON object: {"reply": short message to the owner explaining what you did or asking what you need, "items": the COMPLETE updated list of items (same fields) or null if nothing changes, "discount": number or null}. No text outside the JSON.${CO}`;
+        const t0=await callAI(env,key,{max:2000,system:sys,messages:msgs,strong:true}),o=parseJ(t0);if(!o)return J({reply:txt(t0).slice(0,800),items:null,discount:null});
+        let items=null;if(Array.isArray(o.items))items=o.items.slice(0,100).filter(i=>i&&i.description).map(i=>({description:String(i.description).slice(0,300),detail:String(i.detail||'').slice(0,2000),qty:num(i.qty)||1,price:money0(num(i.price)),optional:(i.optional===true||i.optional===1||i.optional==='1')?1:0,disc:money0(num(i.disc))}));
+        return J({reply:txt(o.reply).slice(0,1500)||(items?'Listo, revisa los cambios.':'No entendí, ¿puedes decirlo de otra forma?'),items,discount:o.discount==null?null:money0(num(o.discount))})}
+      if(id==='ask'){
+        const msgs=(Array.isArray(body.messages)?body.messages:[]).slice(-10).map(x=>({role:x.role==='assistant'?'assistant':'user',content:String(x.content||'').slice(0,2000)})).filter(x=>x.content);
+        if(!msgs.length||msgs[msgs.length-1].role!=='user')return J({error:'no_message'},400);
+        const since=new Date(Date.now()-120*864e5).toISOString().slice(0,10),js=(await DB.prepare("select id,title,status,date,client_id,done_at from jobs where company_id=? and (date>=? or date is null or date='' or status in ('estimado','agendado','proceso','terminado')) order by date desc limit 60").bind(cid,since).all()).results;
+        const ctx=[];for(const j of js.slice(0,40)){try{const f=await jobFin(env,cid,j.id,false);ctx.push({trabajo:f.job.title,estado:j.status,fecha:j.date||'',cotizado:f.total,cobrado:f.collected,por_cobrar:f.due,materiales:f.materials,pago_equipo:f.team,utilidad:f.profit,margen_pct:Math.round(f.margin*100),veredicto:f.verdict&&f.verdict.t})}catch(e){}}
+        const cl=(await DB.prepare('select count(*) n from clients where company_id=?').bind(cid).first()).n,wk=(await DB.prepare('select name,pay_type,pay_rate from workers where company_id=?').bind(cid).all()).results;
+        const mp=(await DB.prepare("select substr(p.paid_at,1,7) m,sum(p.amount) t from payments p join jobs j on j.id=p.job_id where j.company_id=? group by 1 order by 1 desc limit 8").bind(cid).all()).results;
+        const sys=`You are OPERIX AI, the business assistant of ${ (await DB.prepare('select name from companies where id=?').bind(cid).first()||{}).name||'a service company'}. Today is ${new Date().toISOString().slice(0,10)}. Answer the owner's questions using ONLY the data below. Money is USD. If the data does not contain the answer, say so plainly; never invent numbers. Be concise (max 120 words), plain text, in the language the owner writes in. You cannot change anything; you only answer.
+DATA (JSON): ${JSON.stringify({clientes_total:cl,cobrado_por_mes:mp,trabajadores:wk,trabajos:ctx})}${CO}`;
+        const t0=await callAI(env,key,{max:700,system:sys,messages:msgs});return J({text:String(t0).slice(0,1500)})}
+      if(id==='review'){
+        if(!(await owns('jobs',body.job_id)))return J({error:'not_found'},404);
+        const f=await jobFin(env,cid,body.job_id,false);
+        const t0=await callAI(env,key,{max:700,system:'You are a business analyst for a small contractor. Given the financial data of one finished job, write in Spanish: 1) a 2-3 sentence verdict on how profitable it was and why, 2) one concrete recommendation for pricing or costs next time. Be specific with the numbers, no fluff, plain text, max 110 words.'+CO,
+          messages:[{role:'user',content:JSON.stringify({trabajo:f.job.title,cotizado:f.total,cobrado:f.collected,materiales:f.materials,pago_equipo:f.team,utilidad:f.profit,margen_pct:Math.round(f.margin*100),dias_estimados:f.estDays,dias_reales:f.realDays,materiales_detalle:f.mats.map(m=>({d:m.description,tienda:m.vendor,costo:m.cost})),equipo:f.pays.map(p=>({n:p.wname,m:p.amount}))})}]});
+        return J({text:String(t0).slice(0,1200)})}
+    }catch(e){return J({error:'ai_failed',msg:String(e.message||e).slice(0,200)},502)}
+    return J({error:'not_found'},404);
+  }
+  if(t==='payroll'&&m==='GET'){
+    const re=/^\d{4}-\d{2}-\d{2}$/,from=u.searchParams.get('from')||'',to=u.searchParams.get('to')||'',wid=u.searchParams.get('worker')||'';
+    if(!re.test(from)||!re.test(to))return J({error:'bad_range'},400);
+    if(wid&&!(await owns('workers',wid)))return J({error:'not_found'},404);
+    const groups=await payrollData(DB,cid,from,to,wid);
+    if(id==='pdf'){const co=await DB.prepare('select name,phone,email,address,license,color,logo from companies where id=?').bind(cid).first()||{};return pdfResp(await genPayrollPdf(co,groups,from,to,u.searchParams.get('mode')==='each'||!!wid),'planilla-'+from+'_'+to)}
+    return J(groups)
+  }
+  if(t==='worker_pay'){
+    if(m==='POST'&&!id){
+      if(!(await owns('jobs',body.job_id))||!(await owns('workers',body.worker_id)))return J({error:'bad_ref'},400);
+      const amt=Number(body.amount);if(!isFinite(amt)||amt<0||amt>1e7)return J({error:'bad_amount'},400);
+      const nid=uid();await DB.prepare('insert into worker_pay(id,company_id,job_id,worker_id,amount,note) values(?,?,?,?,?,?)').bind(nid,cid,body.job_id,body.worker_id,amt,String(body.note||'').slice(0,200)).run();return J({id:nid});
+    }
+    if(m==='PUT'&&id){
+      const sets=[],vals=[];
+      if(body.amount!==undefined){const a=Number(body.amount);if(!isFinite(a)||a<0||a>1e7)return J({error:'bad_amount'},400);sets.push('amount=?');vals.push(a)}
+      if(body.note!==undefined){sets.push('note=?');vals.push(String(body.note).slice(0,200))}
+      if(body.paid!==undefined){sets.push('paid=?','paid_at=?','method=?');vals.push(body.paid?1:0,body.paid?String(body.paid_at||addDays(0)).slice(0,10):null,body.paid?String(body.method||'').slice(0,30):null)}
+      if(sets.length)await DB.prepare(`update worker_pay set ${sets.join(',')} where id=? and company_id=?`).bind(...vals,id,cid).run();return J({ok:1});
+    }
+    if(m==='DELETE'&&id){await DB.prepare('delete from worker_pay where id=? and company_id=?').bind(id,cid).run();return J({ok:1})}
+  }
+  if(t==='jobs'&&sub==='invoice'&&m==='GET'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const qq=await DB.prepare("select id from quotes where job_id=? and company_id=? and status!='draft' order by version desc limit 1").bind(id,cid).first()||await DB.prepare('select id from quotes where job_id=? and company_id=? order by version desc limit 1').bind(id,cid).first();
+    if(!qq)return J({error:'no_quote'},400);
+    const d=await quoteDataBy(env,'id=?',[qq.id]),pays=(await DB.prepare('select * from payments where job_id=? order by paid_at').bind(id).all()).results;
+    return pdfResp(await genPdf(d,{payments:pays}),'INV-'+qnum(d.q).slice(2));
+  }
+  if(t==='jobs'&&sub==='photos'&&m==='GET'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    return J((await DB.prepare('select id,data,caption,created_at from job_photos where job_id=? and company_id=? order by created_at').bind(id,cid).all()).results);
+  }
+  if(t==='photos'){
+    if(m==='POST'){
+      if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
+      if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>400000)return J({error:'bad_photo'},400);
+      const n=(await DB.prepare('select count(*) n from job_photos where job_id=?').bind(body.job_id).first()).n;if(n>=30)return J({error:'too_many'},409);
+      const pid=uid();await DB.prepare('insert into job_photos(id,job_id,company_id,data,caption) values(?,?,?,?,?)').bind(pid,body.job_id,cid,body.data,String(body.caption||'').slice(0,200)).run();return J({id:pid});
+    }
+    if(m==='DELETE'){await DB.prepare('delete from job_photos where id=? and company_id=?').bind(id,cid).run();return J({ok:1})}
+  }
+  if(t==='invoices'){
+    const list=async(where,bind)=>{const rows=(await DB.prepare(`select id from invoices where ${where} order by number desc limit 400`).bind(...bind).all()).results,out=[];for(const r of rows){const d=await invDataBy(env,'id=?',[r.id]);if(d)out.push({id:d.iv.id,job_id:d.iv.job_id,job_title:d.job&&d.job.title,client:d.client&&d.client.name,number:d.iv.number,num:d.num,total:d.total,paid:d.paid,bal:d.bal,status:d.st,issued_at:d.iv.issued_at,due_at:d.iv.due_at,sent_at:d.iv.sent_at,viewed_at:d.iv.viewed_at,notes:d.iv.notes||'',token:d.iv.token})}return out};
+    if(m==='GET'&&!id)return J(await list('company_id=?',[cid]));
+    if(m==='POST'&&!id){
+      if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
+      const qq=await DB.prepare("select id from quotes where job_id=? and company_id=? and status!='draft' order by version desc limit 1").bind(body.job_id,cid).first()||await DB.prepare('select id from quotes where job_id=? and company_id=? order by version desc limit 1').bind(body.job_id,cid).first();
+      if(!qq)return J({error:'no_quote'},400);
+      const ex=await DB.prepare("select id from invoices where job_id=? and company_id=? and status!='void'").bind(body.job_id,cid).first();if(ex)return J({error:'exists',id:ex.id},409);
+      const d=await quoteDataBy(env,'id=?',[qq.id]),C=qCalc(d.items,d.q);
+      if(C.total<=0)return J({error:'empty_quote'},400);
+      const snap={lang:d.q.lang,discount:C.disc,terms:d.q.terms||'',items:d.items.filter(incl).map(i=>({description:i.description,detail:i.detail||'',qty:i.qty,price:i.price,disc:i.disc||0}))};
+      const days=Math.max(0,Math.min(365,parseInt(body.due_days,10)));const dd=Number.isFinite(days)?days:15;
+      const nx=((await DB.prepare('select max(number) n from invoices where company_id=?').bind(cid).first())||{}).n||0,nid=uid();
+      await DB.prepare('insert into invoices(id,company_id,job_id,quote_id,number,token,status,issued_at,due_at,notes,snap,total) values(?,?,?,?,?,?,?,?,?,?,?,?)').bind(nid,cid,body.job_id,qq.id,nx+1,tok(),'open',addDays(0),addDays(dd),String(body.notes||'').slice(0,1000),JSON.stringify(snap),C.total).run();
+      return J({id:nid,number:nx+1})
+    }
+    if(id){
+      if(!(await owns('invoices',id)))return J({error:'not_found'},404);
+      if(m==='GET'&&sub==='pdf'){const d=await invDataBy(env,'id=?',[id]);return pdfResp(await genPdf(d,invMeta(d)),d.num)}
+      if(m==='PUT'){
+        const sets=[],vals=[];
+        if(body.status==='void'||body.status==='open'){sets.push('status=?');vals.push(body.status)}
+        if(body.due_at!==undefined&&/^\d{4}-\d{2}-\d{2}$/.test(String(body.due_at))){sets.push('due_at=?');vals.push(body.due_at)}
+        if(body.notes!==undefined){sets.push('notes=?');vals.push(String(body.notes).slice(0,1000))}
+        if(body.sent){sets.push('sent_at=?');vals.push(now())}
+        if(!sets.length)return J({error:'nothing'},400);
+        await DB.prepare(`update invoices set ${sets.join(',')} where id=? and company_id=?`).bind(...vals,id,cid).run();return J({ok:1})
+      }
+    }
+    return J({error:'bad_request'},400)
+  }
+  if(t==='quotes'){
+    if(m==='POST'&&!id){
+      if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
+      const v=(await DB.prepare('select max(version) v from quotes where job_id=?').bind(body.job_id).first()).v||0,qid=uid();
+      await DB.batch([DB.prepare('insert into quotes(id,company_id,job_id,version,token,lang,terms,message,valid_until,discount) values(?,?,?,?,?,?,?,?,?,?)').bind(qid,cid,body.job_id,v+1,tok(),body.lang==='es'?'es':'en',typeof body.terms==='object'?'':String(body.terms||'').slice(0,4000),typeof body.message==='object'?'':String(body.message||'').slice(0,2000),/^\d{4}-\d{2}-\d{2}$/.test(String(body.valid_until||''))?body.valid_until:addDays(30),money0(body.discount)),...quoteItemsStmts(env,qid,body.items)]);
+      return J({id:qid});
+    }
+    const q=await DB.prepare('select * from quotes where id=? and company_id=?').bind(id,cid).first();if(!q)return J({error:'not_found'},404);
+    if(m==='GET'&&sub==='pdf'){const d=await quoteDataBy(env,'id=?',[id]);return pdfResp(await genPdf(d),qnum(q))}
+    if(m==='PUT'&&!sub){
+      if(q.status!=='draft')return J({error:'locked'},409);
+      if(body.discount!==undefined)body.discount=money0(body.discount);
+      if(body.show_photos!==undefined)body.show_photos=body.show_photos?1:0;
+      for(const k of ['terms','message'])if(body[k]!==undefined){if(typeof body[k]==='object'&&body[k]!==null)return J({error:'bad_value',field:k},400);body[k]=String(body[k]||'').slice(0,k==='terms'?4000:2000)}
+      if(body.lang!==undefined)body.lang=body.lang==='es'?'es':'en';
+      if(body.valid_until!==undefined&&!/^\d{4}-\d{2}-\d{2}$/.test(String(body.valid_until)))return J({error:'bad_value',field:'valid_until'},400);
+      const ks=['lang','terms','message','valid_until','discount','show_photos'].filter(k=>body[k]!==undefined);
+      const st=[];if(ks.length)st.push(DB.prepare(`update quotes set ${ks.map(k=>k+'=?').join(',')} where id=?`).bind(...ks.map(k=>body[k]),id));
+      if(body.items)st.push(...quoteItemsStmts(env,id,body.items));
+      if(st.length)await DB.batch(st);return J({ok:1});
+    }
+    if(m==='POST'&&sub==='send'){
+      const d=await quoteDataBy(env,'id=?',[id]);
+      if(!d.items.length)return J({error:'no_items'},400);
+      const url=u.origin+'/q/'+q.token;
+      if(body.channel==='email'){
+        if(!d.client?.email)return J({error:'no_email'},400);
+        const em=clientMail(q,d.job,d.client,d.company,url);
+        if(!(await mail(env,d.client.email,em.subject,em.html,d.company.email||undefined,d.company.name)))return J({error:'mail_failed'},502);
+      }
+      await DB.batch([
+        DB.prepare("update quotes set status=case when status='draft' then 'sent' else status end,sent_at=? where id=?").bind(now(),id),
+        DB.prepare("update jobs set status='cotizado' where id=? and status='estimado'").bind(d.job.id),
+        DB.prepare('insert into events(id,quote_id,type,at) values(?,?,?,?)').bind(uid(),id,'sent:'+(body.channel||'link'),now())]);
+      return J({url});
+    }
+  }
+  return J({error:'not_found'},404);
+}
+
+async function qRespond(req,env,ctx,u,token){
+  const d=await quoteData(env,token);if(!d)return J({msg:'Not found'},404);
+  const {q,job,client}=d;let b=await req.json().catch(()=>({}));if(!b||typeof b!=='object'||Array.isArray(b))b={};
+  const rk='qr:'+clientIp(req)+':'+q.id;if(await rlBlocked(env,rk,20,36e5))return J({msg:'Too many attempts'},429);await rlHit(env,rk,36e5);
+  if(!['sent','viewed'].includes(q.status))return J({msg:'Already answered'},409);
+  if(q.valid_until&&q.valid_until<addDays(0))return J({msg:'Expired'},410);
+  const ip=req.headers.get('cf-connecting-ip')||'',ua=(req.headers.get('user-agent')||'').slice(0,200),acc=b.action==='accept';
+  if(acc&&String(b.name||'').trim().length<3)return J({msg:'Name required'},400);
+  const opts=d.items.filter(i=>i.optional),pick=new Set(Array.isArray(b.sel)?b.sel.slice(0,200).map(String):[]);
+  const lock=await env.DB.prepare("update quotes set status='locking' where id=? and status in ('sent','viewed')").bind(q.id).run();if(!lock.meta.changes)return J({msg:'Already answered'},409);
+  const items2=d.items.map(i=>i.optional?{...i,selected:acc&&pick.has(i.id)?1:0}:i),total=qCalc(items2,q).total;
+  await env.DB.batch([...(acc?opts.map(i=>env.DB.prepare('update quote_items set selected=? where id=?').bind(pick.has(i.id)?1:0,i.id)):[]),
+    env.DB.prepare('update quotes set status=?,responded_at=?,signed_name=?,decline_reason=? where id=?').bind(acc?'accepted':'declined',now(),acc?String(b.name).trim().slice(0,100):null,acc?null:String(b.reason||'').slice(0,500),q.id),
+    env.DB.prepare('insert into events(id,quote_id,type,at,ip,ua) values(?,?,?,?,?,?)').bind(uid(),q.id,acc?'accepted':'declined',now(),ip,ua),
+    ...(acc?[env.DB.prepare("update jobs set status='agendado' where id=? and status in ('estimado','cotizado')").bind(job.id)]:[])]);
+  await notify(env,ctx,u.origin,q.company_id,acc?`✅ ${client?.name} aceptó la cotización`:`❌ ${client?.name} rechazó la cotización`,`${job.title} · ${money(total)}${acc?'':(b.reason?' · Motivo: '+b.reason:'')}`,'job-'+job.id);
+  return J({ok:1});
+}
+
+async function handle(req,env,ctx){
+  const u=new URL(req.url),p=u.pathname,m=req.method;let r;
+  try{
+    if(p==='/m/manifest.webmanifest')return new Response(JSON.stringify({name:BRAND,short_name:BRAND,start_url:'/admin',scope:'/',display:'standalone',background_color:'#0B1220',theme_color:'#0B1220',icons:[{src:'/m/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]}),{headers:{'content-type':'application/manifest+json'}});
+    if(p==='/m/icon.png')return new Response(Uint8Array.from(atob(ICON_B64),c=>c.charCodeAt(0)),{headers:{'content-type':'image/png','cache-control':'public,max-age=86400'}});
+    // Públicas (cliente final)
+    if((r=p.match(/^\/q\/([\w-]+)$/))&&m==='GET'){
+      const d=await quoteData(env,r[1]);if(!d)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
+      const ua=req.headers.get('user-agent')||'',bot=BOT.test(ua)||/prefetch/i.test((req.headers.get('purpose')||'')+(req.headers.get('sec-purpose')||''));
+      if(!bot){
+        const lv=await env.DB.prepare("select at from events where quote_id=? and type='view' order by at desc limit 1").bind(d.q.id).first();
+        if(!lv||Date.now()-Date.parse(lv.at)>60000)await env.DB.prepare('insert into events(id,quote_id,type,at,ip,ua) values(?,?,?,?,?,?)').bind(uid(),d.q.id,'view',now(),req.headers.get('cf-connecting-ip')||'',ua.slice(0,200)).run();
+        if(d.q.status==='sent'){
+          const up=await env.DB.prepare("update quotes set status='viewed',viewed_at=? where id=? and status='sent'").bind(now(),d.q.id).run();
+          if(up.meta.changes)await notify(env,ctx,u.origin,d.q.company_id,`👀 ${d.client?.name} abrió la cotización`,d.job.title,'job-'+d.job.id);
+        }
+      }
+      return HT(quotePage(d,env));
+    }
+    if((r=p.match(/^\/request\/([\w-]+)$/))){
+      const co=await env.DB.prepare('select id,name,color,phone from companies where req_token=?').bind(r[1]).first();
+      if(!co)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
+      if(m==='GET')return HT(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(co.name)}</title><style>body{font:16px system-ui;background:#f4f6fb;margin:0;color:#0B1220}.w{max-width:520px;margin:0 auto;padding:22px}.c{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 20px #0b122014}h1{font-size:22px;margin:0 0 4px}label{display:block;font-weight:600;margin:14px 0 4px;font-size:14px}input,textarea{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font:inherit}button{margin-top:18px;width:100%;border:0;border-radius:12px;padding:14px;font:700 16px system-ui;color:#fff;background:${esc(co.color||'#2563EB')}}.hp{position:absolute;left:-9999px}</style></head><body><div class="w"><div class="c"><h1>${esc(co.name)}</h1><p style="margin:0;color:#64748b">Pide tu cotización. Te respondemos pronto. / Request a free estimate.</p><form method="post"><label>Nombre / Name *</label><input name="name" required maxlength="120"><label>Teléfono / Phone *</label><input name="phone" type="tel" required maxlength="40"><label>Email</label><input name="email" type="email" maxlength="120"><label>Dirección / Address</label><input name="address" maxlength="200"><label>¿Qué necesitas? / What do you need? *</label><textarea name="msg" rows="4" required maxlength="1500"></textarea><input class="hp" name="web2" tabindex="-1" autocomplete="off"><button>Enviar / Send</button></form></div></div></body></html>`);
+      if(m==='POST'){
+        const ip=req.headers.get('cf-connecting-ip')||'x',rk='rq:'+ip;
+        if(await rlBlocked(env,rk,5,3600000))return HT('<h1 style="font:20px system-ui;padding:30px">Too many requests</h1>',429);
+        await rlHit(env,rk,3600000);
+        const fd=await req.formData().catch(()=>null);if(!fd)return HT('Bad request',400);
+        if(fd.get('web2'))return HT('<h1 style="font:20px system-ui;padding:30px">Gracias</h1>');
+        const g=(k,n)=>String(fd.get(k)||'').trim().slice(0,n),nm=g('name',120),ph=g('phone',40),msg=g('msg',1500);
+        if(!nm||!ph||!msg)return HT('<h1 style="font:20px system-ui;padding:30px">Faltan datos / Missing data</h1>',400);
+        let cl=await env.DB.prepare('select id from clients where company_id=? and lower(name)=lower(?) and phone=?').bind(co.id,nm,ph).first();const cid2=cl?.id||uid();
+        if(!cl)await env.DB.prepare('insert into clients(id,company_id,name,phone,email,address,source) values(?,?,?,?,?,?,?)').bind(cid2,co.id,nm,ph,g('email',120),g('address',200),'Web').run();
+        const jid=uid();await env.DB.prepare("insert into jobs(id,company_id,client_id,title,status,notes) values(?,?,?,?,'estimado',?)").bind(jid,co.id,cid2,'Solicitud web: '+msg.slice(0,50),msg).run();
+        await notify(env,ctx,u.origin,co.id,'📥 Nueva solicitud de '+nm,msg.slice(0,120),'job-'+jid);
+        return HT(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font:18px system-ui;text-align:center;padding:60px 24px"><div style="font-size:54px">✅</div><h1>¡Gracias, ${esc(nm.split(' ')[0])}!</h1><p>Recibimos tu solicitud y te contactaremos pronto.<br>We got your request and will contact you soon.</p></body></html>`)}
+    }
+    if((r=p.match(/^\/i\/([\w-]+)$/))&&m==='GET'){
+      const d=await invDataBy(env,'token=?',[r[1]]);if(!d||d.iv.status==='void'&&false)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
+      const ua=req.headers.get('user-agent')||'';
+      if(!BOT.test(ua)){if(!d.iv.viewed_at){await env.DB.prepare('update invoices set viewed_at=? where id=?').bind(now(),d.iv.id).run();await notify(env,ctx,u.origin,d.iv.company_id,`👀 ${d.client?.name||''} abrió la factura ${d.num}`,d.job?.title||'','job-'+d.iv.job_id)}}
+      return HT(invoicePage(d))}
+    if((r=p.match(/^\/i\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await invDataBy(env,'token=?',[r[1]]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d,invMeta(d)),d.num)}
+    if((r=p.match(/^\/q\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await quoteData(env,r[1]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d),qnum(d.q))}
+    if((r=p.match(/^\/q\/([\w-]+)\/respond$/))&&m==='POST')return await qRespond(req,env,ctx,u,r[1]);
+    // Cuentas
+    if(p==='/login'&&m==='GET')return (await getUser(req,env))?Response.redirect(u.origin+'/admin',302):HT(loginPage('', u.searchParams.get('t'),env));
+    if(p==='/forgot'&&m==='GET')return simplePage('Recuperar contraseña',`<p>Escribe tu correo y te enviamos un enlace.</p><form method="post" action="/auth/forgot"><label>Correo</label><input name="email" type="email" required><button class="go">Enviar enlace</button></form><p style="margin-top:14px"><a href="/login">Volver</a></p>`);
+    if(p==='/auth/forgot'&&m==='POST')return await doForgot(req,env,u,ctx);
+    if(p==='/reset'&&m==='GET'){const t=u.searchParams.get('t');return (await resetUser(env,t))?simplePage('Nueva contraseña',`<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${esc(t)}"><label>Nueva contraseña (mínimo 8)</label><input name="password" type="password" minlength="8" required autocomplete="new-password"><button class="go">Guardar</button></form>`):simplePage('Enlace vencido',`<p>Este enlace ya no es válido.</p><p><a href="/forgot">Pedir otro</a></p>`)}
+    if(p==='/auth/reset'&&m==='POST')return await doReset(req,env);
+    if(p==='/auth/login'&&m==='POST')return await doLogin(req,env,u);
+    if(p==='/auth/signup'&&m==='POST')return await doSignup(req,env,u);
+    if(p==='/terms'&&m==='GET')return TERMS_PAGE();
+    if(p==='/privacy'&&m==='GET')return PRIVACY_PAGE();
+    if(p==='/auth/logout-all'){const me2=await getUser(req,env);if(me2)await env.DB.prepare('delete from sessions where user_id=?').bind(me2.id).run();return new Response(null,{status:302,headers:{location:'/login','set-cookie':'sid=; Path=/; Max-Age=0'}})}
+    if(p==='/auth/logout'){
+      const c=(req.headers.get('cookie')||'').match(/(?:^|;\s*)sid=([\w-]+)/);if(c)await env.DB.prepare('delete from sessions where id=?').bind(await sha(c[1])).run();
+      return new Response(null,{status:302,headers:{location:'/login','set-cookie':'sid=; Path=/; Max-Age=0'}});
+    }
+    // Privadas
+    if(p==='/admin'||p==='/admin/'||p==='/admin/sw.js'||p.startsWith('/api/admin/')){
+      const me=await getUser(req,env);
+      if(!me){return p.startsWith('/api/')?J({error:'unauthorized'},401):(p==='/admin/sw.js'?new Response('',{status:401}):Response.redirect(u.origin+'/login',302))}
+      if(m!=='GET'){const o=req.headers.get('origin'),sf=req.headers.get('sec-fetch-site');if((o&&o!==u.origin)||(sf&&!['same-origin','none'].includes(sf)))return J({error:'forbidden'},403)}
+      if(p==='/admin/sw.js')return new Response(SW_JS,{headers:{'content-type':'text/javascript','service-worker-allowed':'/admin','cache-control':'no-cache'}});
+      if(p.startsWith('/api/admin/'))return await api(req,env,ctx,u,me);
+      return HT(ADMIN_HTML);
+    }
+    if(p==='/'&&m==='GET')return HT(LANDING_HTML,200,{'x-robots-tag':'index'});
+    return Response.redirect(u.origin+'/',302);
+  }catch(e){console.error('server',e&&e.stack||e);return J({error:'server'},500)}
+}
+export default{async fetch(req,env,ctx){
+  const r=await handle(req,env,ctx),h=new Headers(r.headers);
+  h.set('x-content-type-options','nosniff');h.set('x-frame-options','DENY');h.set('referrer-policy','strict-origin-when-cross-origin');h.set('permissions-policy','geolocation=(), microphone=(), payment=()');
+  h.set('content-security-policy',"frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+  if(new URL(req.url).protocol==='https:')h.set('strict-transport-security','max-age=31536000');
+  return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h})
+}};

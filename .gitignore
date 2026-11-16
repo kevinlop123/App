@@ -1,0 +1,6 @@
+node_modules/
+*.bak*
+worker.pre.js
+patch*.py
+.dev.vars
+.env

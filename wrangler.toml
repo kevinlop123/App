@@ -1,0 +1,12 @@
+name = "operix-app"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "operix-db"
+database_id = "d066023b-fa36-464c-b2b4-97c5ebeadb7b"
+
+[ai]
+binding = "AI"
