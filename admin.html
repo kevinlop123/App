@@ -292,6 +292,39 @@ h2.wh{margin:20px 4px 8px}
 .frow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid #eef2f9;margin:0}.frow:last-child{border-bottom:0}.frow>span{font-size:14.5px;font-weight:600;flex:1}.frow>span small{display:block;color:#64748b;font-weight:400;font-size:12px;margin-top:1px}.frow input[type=number]{width:84px;text-align:right;font:inherit;padding:8px 10px;border:1px solid var(--ln,#dfe5f0);border-radius:10px;background:#fff}.frow select{width:auto;max-width:58%;flex:none;padding:8px 10px;margin:0}.frow.col{flex-direction:column;align-items:stretch}.frow.col textarea{margin-top:6px}
 </style>
 
+<style id="ds2">
+@import url('https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap');
+:root{--brand:#2563EB;--brand-d:#1d4fd8;--ink:#0B1220;--mut:#64748b;--ln:#e4e9f2;--r:16px;--sh1:0 1px 2px rgba(11,18,32,.05),0 6px 18px rgba(11,18,32,.06)}
+*{font-family:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+body{background:#f4f6fb;font-feature-settings:'tnum' 1,'cv11' 1}
+.money,.jc-amt,.big,.kpi .big,.sum b,.kv b,.hero13 .amt{font-variant-numeric:tabular-nums}
+.btn{background:var(--brand);box-shadow:0 1px 2px rgba(37,99,235,.35);border-radius:12px;font-weight:700;letter-spacing:.005em}.btn:hover{background:var(--brand-d)}
+.fab{background:var(--brand);box-shadow:0 8px 20px rgba(37,99,235,.38);width:56px;height:56px;border-radius:18px}
+.wk div.on{background:var(--brand)}.bars div.cur span{background:var(--brand)}
+.card{border-radius:var(--r);box-shadow:var(--sh1);border:1px solid var(--ln)}
+h2{font-size:12px;letter-spacing:.07em;color:var(--mut);font-weight:700}
+/* tarjeta de trabajo: título a la izquierda, dinero y estado a la derecha */
+.jc{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:14px 16px}.jc-main{grid-column:1;grid-row:1;min-width:0}.jc-main .t{font-size:16px;font-weight:700;letter-spacing:-.005em;overflow-wrap:anywhere}
+.jc-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.jc-amt{font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}.jc-due{font-size:12px;font-weight:700;color:#c2410c}
+.jc .pill{font-size:11.5px}
+/* control segmentado de estado */
+.seg{display:flex;gap:4px;padding:4px;background:#eef1f7;border-radius:14px;margin-top:12px}
+.seg button{flex:1;min-height:44px;border:0;background:transparent;border-radius:11px;font:700 14px 'Onest',system-ui,sans-serif;color:var(--mut);cursor:pointer;transition:background .18s,color .18s,box-shadow .18s}
+.seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(11,18,32,.14)}
+/* asistente IA en el encabezado: libera el espacio de abajo para el botón + */
+#aib{top:calc(12px + env(safe-area-inset-top));bottom:auto;right:68px;width:44px;height:44px;animation:none}
+#aib::before{inset:-2px;animation:none;background:linear-gradient(135deg,#2563EB,#06B6D4)}#aib::after{display:none}#aib img{width:28px;height:28px;border-radius:8px}#aib b{top:-1px;right:-1px;width:10px;height:10px}
+@media(min-width:900px){#aib{top:14px;bottom:auto;right:32px}}
+/* resumen de dinero más compacto */
+.hero13{padding:18px 18px 14px;border-radius:22px}.hero13 .amt{font-size:34px}.hero13 .bars{height:60px;margin-top:10px}
+.sum div{border-radius:14px}.sum b{font-size:18px;font-weight:800}
+.jump button{font-weight:600;font-size:13.5px}
+.empty{padding:22px 8px;text-align:center}
+a:focus-visible,button:focus-visible,[data-act]:focus-visible{outline:3px solid #93b4fb;outline-offset:2px}
+.agenda{background:var(--brand);box-shadow:0 8px 20px rgba(37,99,235,.28)}
+.kpis{grid-template-columns:repeat(2,1fr)}.kpi.k5{grid-column:1/-1}@media(min-width:900px){.kpis{grid-template-columns:repeat(3,1fr)!important}.kpi.k5{grid-column:auto}}
+</style>
 </head>
 <body>
 <header id="hd"></header>
@@ -411,7 +444,7 @@ function agendaHtml(){const t=iso(new Date());if(!selDay)selDay=t;
  const row=j=>{const c=cl(j.client_id),ws=wk(j).map(id=>(D.workers.find(w=>w.id===id)||{}).name).filter(Boolean);return `<div class="card tap" data-act="job" data-id="${j.id}"><div class="row"><div><div class="t">${j.time?t12(j.time)+' · ':''}${esc(j.title)}</div><div class="s">${esc(c.name||'')}${c.address?' · '+esc(c.address):''}</div>${ws.length?`<div class="s">👷 ${esc(ws.join(', '))}</div>`:''}${multi(j)?`<div class="s">📆 ${jwhen(j)}</div>`:''}</div>${pill(j.status)}</div></div>`};
  return calHtml().replace('Toca un día para ver sus trabajos.','<div class="s" style="margin:8px 2px 0"><b style="color:#2563EB">●</b> agendado · <b style="color:#7c3aed">●</b> en proceso · <b style="color:#16a34a">●</b> terminado</div>')+`<div class="row" style="margin:4px 0 8px"><h2 style="margin:14px 2px 0">${capF(selSel(selDay))}${selDay===t?' · hoy':''}</h2><button class="btn sm" style="margin-top:10px" data-act="newjob" data-date="${selDay}">+ Trabajo</button></div>`+(ds.map(row).join('')||'<div class="empty">Nada agendado este día.</div>')}
 function jobCard(j,k){const c=cl(j.client_id),cq=curQ(j),t=tot(j),due=t-paid(j);
- return `<div class="card tap" data-act="job" data-id="${j.id}"><div class="row"><div class="t">${esc(j.title)}</div>${pill(j.status)}</div><div class="s">${esc(c.name)} · ${jwhen(j)}</div>${typeof k==='string'&&multi(j)?`<div class="s"><b>Día ${dBetween(j.date,k)+1} de ${dBetween(j.date,j.end_date)+1}</b></div>`:''}${clash(j).length?`<div class="s red">⚠ Se empalma con ${esc(clash(j).map(o=>o.title).join(', '))}</div>`:''}${t?`<div class="s">${money(t)}${cq?' · '+QS[cq.status]:''}${due>0&&['proceso','terminado'].includes(j.status)?' · debe '+money(due):''}</div>`:''}</div>`}
+ return `<div class="card tap jc" data-act="job" data-id="${j.id}"><div class="jc-side">${pill(j.status)}${t?`<div class="jc-amt">${money(t)}</div>`:''}${due>0&&['proceso','terminado'].includes(j.status)?`<div class="jc-due">debe ${money(due)}</div>`:''}</div><div class="jc-main"><div class="t">${esc(j.title)}</div><div class="s">${esc(c.name)} · ${jwhen(j)}</div>${typeof k==='string'&&multi(j)?`<div class="s"><b>Día ${dBetween(j.date,k)+1} de ${dBetween(j.date,j.end_date)+1}</b></div>`:''}${clash(j).length?`<div class="s red">⚠ Se empalma con ${esc(clash(j).map(o=>o.title).join(', '))}</div>`:''}${cq&&cq.status!=='draft'?`<div class="s">${QS[cq.status]}</div>`:''}</div></div>`}
 function render0(){
  if(!D)return;
  const hd=$('#hd'),app=$('#app'),fab=$('#fab');fab.innerHTML='';
@@ -438,7 +471,7 @@ function render0(){
   const pushOn=navigator.userAgent.includes('LeeOpsDesktop');
   app.innerHTML=(typeof tradeBn==='string'?tradeBn:'')+`<div class="agenda dsk${calOpen?' open':''}" data-act="opencal"><div><small>Agenda de hoy</small><b><em>${D.jobs.filter(j=>onDay(j,todayK)).length}</em> trabajos</b></div><span>${IC.arrow}</span></div>${calOpen?`<div class="card calpanel">${agendaHtml()}</div>`:''}${next[0]?`<div class="card nextjob"><div class="nj-t">Próximo trabajo</div><div class="nj-r"><i class="ci b">${IC.clock}</i><div class="nj-m"><b>${next[0].time?t12(next[0].time):'Sin hora'}${next[0].date===todayK?'':' · '+fdate(next[0].date)}</b><span>${esc(next[0].title)}</span><small>${esc(cl(next[0].client_id).name)}</small></div></div><button class="btn g nj-b" data-act="job" data-id="${next[0].id}">Ver detalles ${IC.arrow}</button></div>`:''}<div class="hero13 tap" data-act="opendinero" style="cursor:pointer"><div class="hi">${GREET()}${D.me&&D.me.name?', '+esc(String(D.me.name).split(' ')[0]):''}</div><div class="sub">Cobrado este mes</div><div class="amt">${money(monthPaid)}</div><div class="sub">${owedT?`<b>${money(owedT)}</b> por cobrar`:'Nadie te debe'}${owedW?` · ${money(owedW)} por pagar al equipo`:''}</div><div class="bars">${months.map(m=>`<div class="${m.cur?'cur':''}"><span style="height:${Math.max(4,Math.round(m.v/maxM*56))}px"></span>${m.l}</div>`).join('')}</div></div>
   ${(pushOn||localStorage.getItem('opx_pn'))?'':`<div class="pn"><span>🔔 Recibe avisos cuando un cliente vea o responda.</span><button class="btn sm" data-act="pushon">Activar</button><button class="x" data-act="pndis" aria-label="Cerrar">×</button></div>`}
-  <div class="kpis"><div class="kpi tap" data-act="opendinero"><i class="ci b">${IC.cash}</i><div class="s">Por cobrar</div><div class="big ${owedT?'red':''}">${money(owedT)}</div></div><div class="kpi tap" data-act="opendinero"><i class="ci g">${IC.check}</i><div class="s">Cobrado este mes</div><div class="big">${money(monthPaid)}</div></div><div class="kpi"><i class="ci p">${IC.tools}</i><div class="s">Trabajos activos</div><div class="big">${D.jobs.filter(j=>['agendado','proceso'].includes(j.status)).length}</div></div><div class="kpi"><i class="ci o">${IC.inbox}</i><div class="s">Cotizaciones abiertas</div><div class="big">${wait.length}</div></div><div class="kpi k5 tap" data-act="opendinero"><i>🧰</i><div class="s">Por pagar al equipo</div><div class="big ${owedW?'red':''}">${money(owedW)}</div></div></div>
+  <div class="kpis"><div class="kpi"><i class="ci p">${IC.tools}</i><div class="s">Trabajos activos</div><div class="big">${D.jobs.filter(j=>['agendado','proceso'].includes(j.status)).length}</div></div><div class="kpi"><i class="ci o">${IC.inbox}</i><div class="s">Cotizaciones abiertas</div><div class="big">${wait.length}</div></div><div class="kpi k5 tap" data-act="opendinero"><i>🧰</i><div class="s">Por pagar al equipo</div><div class="big ${owedW?'red':''}">${money(owedW)}</div></div></div>
   <div class="row" style="margin:6px 4px 4px"><div class="t" style="text-transform:capitalize">${sd.toLocaleDateString('es-US',{month:'long',year:'numeric'})}</div><div style="display:flex;gap:6px"><button class="btn sm g" data-act="dayprev">‹</button><button class="btn sm g" data-act="daytoday">Hoy</button><button class="btn sm g" data-act="daynext">›</button></div></div>
   <div class="wk">${weekDays.map(d=>`<div class="${d.t?'on':''}" data-act="day" data-id="${d.k}" style="cursor:pointer">${d.n}<b>${d.d}</b>${d.c?`<em>${d.c} trabajo${d.c>1?'s':''}</em>`:(d.hoy?'<em>hoy</em>':'&nbsp;')}</div>`).join('')}</div>
   <h2 style="text-transform:capitalize">${sd.toLocaleDateString('es-US',{weekday:'long',day:'numeric',month:'long'})}${selDay===todayK?' · hoy':''}</h2>
@@ -493,7 +526,7 @@ function quoteBlock(j){
  ${!draft?`<button class="btn sm g" data-act="newquote">Nueva versión</button>`:''}</div></div>`}
 function jobView(j){const c=cl(j.client_id),t=tot(j),due=t-paid(j),ms=mats(j),ps=D.payments.filter(p=>p.job_id===j.id),ws=wk(j),mt=ms.reduce((s,m)=>s+m.cost,0);
  return `<div class="card"><div class="row"><div class="t">${esc(j.title)}</div>${pill(j.status)}</div><div class="s tap" data-act="client" data-id="${c.id}" style="cursor:pointer;text-decoration:underline">${esc(c.name)}</div><div class="s">${esc(c.address||'')}</div><div class="s">${jwhen(j)}${j.notes?' · '+esc(j.notes):''}</div>
- <label>Estado</label><select data-act="setstatus">${ST.map(s=>`<option value="${s[0]}" ${s[0]===stSel(j.status)?'selected':''}>${s[1]}</option>`).join('')}</select>
+ <div class="seg" role="group" aria-label="Estado del trabajo">${ST.map(s=>`<button type="button" data-act="setst" data-id="${s[0]}" class="${s[0]===stSel(j.status)?'on':''}" aria-pressed="${s[0]===stSel(j.status)}">${s[1]}</button>`).join('')}</div>
  <div class="btns"><button class="btn sm g" data-act="editjob">Editar fecha / notas</button></div></div>
  ${ROLE()!=='worker'?`<div class="sum"><div><small>Total</small><b>${money(t)}</b></div><div><small>Pagado</small><b>${money(paid(j))}</b></div><div><small>Falta</small><b class="${due>0?'red':'grn'}">${money(Math.max(0,due))}</b></div></div><div class="jump">${[['cotiz','Cotización'],['equipo','Equipo'],['foto','Fotos'],['material','Materiales'],['pagos','Pagos'],['factura','Factura']].map(x=>`<button data-act="jump" data-id="${x[0]}">${x[1]}</button>`).join('')}</div>`:''}${trkHtml(j)}${['terminado','cobrado'].includes(j.status)?closeCard(j):''}<h2>Cotización</h2>${quoteBlock(j)}
  <h2>Equipo</h2><div class="card">${D.workers.map(w=>`<label style="display:flex;gap:10px;align-items:center;margin:6px 0;color:#222;font-size:15px"><input type="checkbox" style="width:auto;margin:0" data-act="tw" data-id="${w.id}" ${ws.includes(w.id)?'checked':''}>${esc(w.name)} <span class="s">${esc(w.skill||'')}</span>${ws.includes(w.id)&&wclash(j,w.id).length?`<span class="s red">⚠ ocupado: ${esc(wclash(j,w.id)[0].title)}</span>`:''}${ws.includes(w.id)&&w.phone?`<a class="btn sm g" style="margin-left:auto" target="_blank" href="https://wa.me/${waNum(w.phone)}?text=${encodeURIComponent(`Hola ${w.name}, trabajo: ${j.title}\nCliente: ${c.name}\nDirección: ${c.address||''}\nCuándo: ${jwhen(j)}${j.notes?'\nNotas: '+j.notes:''}`)}">WhatsApp</a>`:''}</label>`).join('')||'<div class="empty">Agrega trabajadores en la pestaña Equipo.</div>'}</div>
@@ -862,6 +895,7 @@ document.addEventListener('click',e=>{
  else if(a==='invpay'){const iv=INV.find(x=>x.id===el.dataset.id),jj=jb(iv.job_id);return form('Registrar pago · '+iv.num,[{k:'amount',l:'Monto recibido ($)',t:'number',req:1,v:String(Math.max(0,+iv.bal||0))},{k:'method',l:'¿Cómo pagó?',t:'select',o:['Zelle','Tarjeta','Cheque','Efectivo','Transferencia','Otro'].map(m=>[m,m])},{k:'ref',l:'Nº de cheque o referencia (opcional)'},{k:'paid_at',l:'Fecha del pago',t:'date',v:iso(new Date())}],async v=>{const amt=+v.amount||0;if(amt<=0){toast('Pon el monto recibido.');return}await api('POST','payments',{job_id:iv.job_id,amount:amt,method:v.method+(v.ref?' #'+v.ref:''),paid_at:v.paid_at||iso(new Date())});if(amt>=iv.bal-0.005&&jj&&jj.status!=='cobrado')await api('PUT','jobs/'+iv.job_id,{status:'cobrado'});loadInv();toast(amt>=iv.bal-0.005?'Factura pagada ✅':'Pago registrado.')},'Guardar pago')}
  else if(a==='addpay')return form('Registrar pago',[{k:'amount',l:'Monto recibido ($)',t:'number',req:1,v:String(Math.max(0,+tot(j)-paid(j)||0))},{k:'method',l:'¿Cómo pagó?',t:'select',o:['Zelle','Tarjeta','Cheque','Efectivo','Transferencia','Otro'].map(m=>[m,m])},{k:'ref',l:'Nº de cheque o referencia (opcional)'},{k:'paid_at',l:'Fecha del pago',t:'date',v:iso(new Date())}],async v=>{await api('POST','payments',{job_id:j.id,amount:+v.amount||0,method:v.method+(v.ref?' #'+v.ref:''),paid_at:v.paid_at||iso(new Date())});if(paid(j)+(+v.amount||0)>=tot(j)&&tot(j)>0)await api('PUT','jobs/'+j.id,{status:'cobrado'})});
  else if(a==='delpay'){go(async()=>{await api('DELETE','payments/'+id);loadInv()});return}
+ else if(a==='setst'){const ns=id,was=j.status;if(stSel(was)===ns)return;go(()=>api('PUT','jobs/'+j.id,{status:ns})).then(()=>{if(ns==='terminado'&&was!=='terminado'&&was!=='cobrado')showClose(j.id)});return}
  else if(a==='deljob')return form('¿Eliminar este trabajo y su cotización?',[{k:'x',l:'Toca Eliminar para confirmar'}],async()=>{await api('DELETE','jobs/'+j.id);view=null},'Eliminar');
  else return;
  render()});
