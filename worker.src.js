@@ -57,14 +57,14 @@ ${err?`<div class="e">${esc(err)}</div>`:''}${social}
 <form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80" placeholder="Ej. Lee Home Services"><label>Tipo de trabajo que haces</label><select name="trade" required><option value="">Elige uno…</option>${Object.entries(TRADES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(soc?soc.name:'')}"><label>Correo</label><input name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(soc?soc.email:'')}" ${soc?'readonly':''}>${soc?`<input type="hidden" name="social" value="${esc(soc.token)}"><div class="ok">✓ Correo confirmado con tu cuenta. No necesitas contraseña.</div>`:'<label>Contraseña (mínimo 8 caracteres)</label><div class="pw"><input name="password" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="sh">Mostrar</button></div>'}${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label class="ck"><input type="checkbox" name="agree" required><span>Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></span></label><button class="go">Crear cuenta</button></form>
 <div class="ft">© ${BRAND}</div></div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2);document.querySelectorAll('.sh').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling,h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Ocultar':'Mostrar'})</script></body></html>`};
 const TRADES={handyman:['Handyman / Mantenimiento general',['Reparación general (por hora)','Instalación de TV / repisas','Armado de muebles','Reparación de drywall','Cambio de cerraduras']],plomeria:['Plomería',['Destape de drenaje','Cambio de llave / grifo','Reparación de fuga','Instalación de calentador de agua','Instalación de inodoro']],electricidad:['Electricidad',['Instalación de tomacorriente','Instalación de lámpara / ventilador','Cambio de panel eléctrico','Diagnóstico eléctrico','Instalación de interruptor']],pintura:['Pintura',['Pintura interior (por cuarto)','Pintura exterior','Pintura de gabinetes','Retoque de paredes','Pintura de cerca / deck']],limpieza:['Limpieza',['Limpieza regular','Limpieza profunda','Limpieza de mudanza','Limpieza post-construcción','Limpieza de ventanas']],jardineria:['Jardinería / Landscaping',['Corte de césped','Poda de árboles y arbustos','Instalación de mulch / piedra','Limpieza de jardín','Instalación de riego']],hvac:['A/C y calefacción (HVAC)',['Mantenimiento de A/C','Diagnóstico / reparación de A/C','Instalación de unidad','Carga de refrigerante','Limpieza de ductos']],techos:['Techos',['Reparación de goteras','Reemplazo de tejas','Instalación de techo nuevo','Inspección de techo','Limpieza de canaletas']],pisos:['Pisos y remodelación',['Instalación de piso (por pie²)','Instalación de azulejo','Remodelación de baño','Remodelación de cocina','Reparación de piso']],construccion:['Construcción',['Mano de obra (por hora)','Framing / estructura','Concreto / losa','Ampliación / adición','Permisos y gestión']],otro:['Otro tipo de servicio',[]]};
-const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0};
+const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0};
 async function getCfg(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('cfg:'+cid).first();let o={};try{o=JSON.parse((r||{}).v||'{}')}catch(e){}return{...CFG_DEF,...o}}
 function cleanCfg(b,cur){const o={...cur};
   if(b.trade!==undefined&&(b.trade===''||TRADES[b.trade]))o.trade=String(b.trade);
   if(b.quote_valid_days!==undefined){const n=Math.round(+b.quote_valid_days);if(n>=1&&n<=365)o.quote_valid_days=n}
   if(b.default_lang!==undefined&&['en','es'].includes(b.default_lang))o.default_lang=b.default_lang;
   if(b.default_days!==undefined&&/^([0-6](,[0-6]){0,6})?$/.test(String(b.default_days)))o.default_days=String(b.default_days);
-  ['notif_view','notif_resp','notif_work'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
+  ['notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
   [['tax_pct',30],['fee_pct',10],['dep_pct',100]].forEach(([k,mx])=>{if(b[k]!==undefined)o[k]=Math.max(0,Math.min(mx,Math.round((+b[k]||0)*1000)/1000))});
   if(b.quote_message!==undefined)o.quote_message=String(b.quote_message||'').slice(0,500);
   return o}
@@ -205,6 +205,43 @@ async function mail(env,to,subject,html,replyTo,fromName){
   const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from,to:[].concat(to),subject,html,reply_to:replyTo||undefined})});
   return r.ok;
 }
+
+// ---------- SMS (Twilio) y avisos automáticos al cliente ----------
+async function sms(env,to,body){
+  if(!env.TWILIO_SID||!env.TWILIO_TOKEN||!env.TWILIO_FROM)return false;
+  let n=String(to||'').replace(/[^\d+]/g,'');if(!n)return false;
+  if(!n.startsWith('+')){n=n.replace(/^1(?=\d{10}$)/,'');if(n.length!==10)return false;n='+1'+n}
+  const r=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_SID}/Messages.json`,{method:'POST',headers:{authorization:'Basic '+btoa(env.TWILIO_SID+':'+env.TWILIO_TOKEN),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({To:n,From:env.TWILIO_FROM,Body:String(body).slice(0,600)})});
+  return r.ok}
+const t12s=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(t||'');if(!m)return '';let h=+m[1];const ap=h>=12?'PM':'AM';h=h%12||12;return h+(m[2]==='00'?'':':'+m[2])+' '+ap};
+async function autoMsg(env,cid,jobId,kind,opt){
+  try{
+    const cfg=await getCfg(env,cid);
+    if(!cfg['auto_'+kind]||!(cfg.auto_email||cfg.auto_sms))return{skip:'off'};
+    const DB=env.DB,job=await DB.prepare('select * from jobs where id=? and company_id=?').bind(jobId,cid).first();
+    if(!job||!job.client_id)return{skip:'nojob'};
+    const c=await DB.prepare('select * from clients where id=? and company_id=?').bind(job.client_id,cid).first(),co=await DB.prepare('select name,email from companies where id=?').bind(cid).first();
+    if(!c||!co)return{skip:'nodata'};
+    const ws=(await DB.prepare('select w.id,w.name from job_workers jw join workers w on w.id=jw.worker_id where jw.job_id=? and w.company_id=? order by w.name').bind(jobId,cid).all()).results;
+    let who=ws.map(w=>String(w.name||'').split(' ')[0]).filter(Boolean);
+    if(kind!=='assign'&&opt&&opt.worker)who=[String(opt.worker).split(' ')[0]];
+    const es=(c.lang||'en')==='es',first=String(c.name||'').split(' ')[0]||c.name||'',nm=who.join(es?' y ':' and '),pl=who.length>1;
+    let msg='';
+    if(kind==='assign'){
+      if(!job.date||!ws.length||['estimado','cotizado'].includes(job.status))return{skip:'incomplete'};
+      const sig=[job.date,job.time||'',job.time_end||'',ws.map(w=>w.id).join(',')].join('|'),key='an:'+jobId,prev=await DB.prepare('select v from settings where k=?').bind(key).first();
+      if(prev&&prev.v===sig)return{skip:'dup'};
+      await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(key,sig).run();
+      const day=new Date(job.date+'T12:00:00Z').toLocaleDateString(es?'es-US':'en-US',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}),
+        win=job.time?(job.time_end?(es?`entre las ${t12s(job.time)} y las ${t12s(job.time_end)}`:`between ${t12s(job.time)} and ${t12s(job.time_end)}`):(es?`a las ${t12s(job.time)}`:`at ${t12s(job.time)}`)):'';
+      msg=es?`Hola ${first}, le saluda ${co.name}. Para su trabajo "${job.title}" se asignó a ${nm}. Llegarán el ${day}${win?' '+win:''}. Si necesita cambiar algo, avísenos. ¡Gracias!`:`Hi ${first}, this is ${co.name}. For your job "${job.title}" we've assigned ${nm}. They'll arrive on ${day}${win?' '+win:''}. Let us know if you need to change anything. Thank you!`}
+    else if(kind==='enroute')msg=es?`Hola ${first}, ${nm?nm+(pl?' van':' va'):'nuestro equipo va'} en camino a su dirección. Llegamos en unos minutos. — ${co.name}`:`Hi ${first}, ${nm?nm+(pl?' are':' is'):'our team is'} on the way to your address and will be there shortly. — ${co.name}`;
+    else msg=es?`Hola ${first}, ya llegamos a su dirección. — ${co.name}`:`Hi ${first}, we've arrived at your address. — ${co.name}`;
+    const out={email:false,sms:false};
+    if(cfg.auto_email&&c.email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email))out.email=await mail(env,c.email,co.name+(es?' — su trabajo':' — your job'),`<div style="font:16px/1.5 system-ui;color:#0B1220;max-width:520px">${esc(msg).replace(/\n/g,'<br>')}</div>`,co.email||undefined,co.name);
+    if(cfg.auto_sms&&c.phone)out.sms=await sms(env,c.phone,msg);
+    return out}
+  catch(e){return{error:String(e&&e.message||e)}}}
 
 // ---------- Push (Web Push con VAPID, sin payload) ----------
 async function vapid(env){
@@ -843,7 +880,7 @@ async function api(req,env,ctx,u,me){
 
   if(t==='jobs'&&sub==='track'&&m==='POST'){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
-    const ty=body.type;if(!['start','out'].includes(ty))return J({error:'bad_type'},400);
+    const ty=body.type;if(!['enroute','start','out'].includes(ty))return J({error:'bad_type'},400);
     const wid=me.worker_id||null,nm=me.name||me.email||'',at=now();
     const last=await DB.prepare("select type from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('enroute','start','out','finish') order by at desc limit 1").bind(id,wid||'').first();
     if(last&&last.type===ty)return J({ok:1,dup:1});
@@ -854,6 +891,7 @@ async function api(req,env,ctx,u,me){
     if(ty==='start')await DB.prepare("update jobs set status='proceso' where id=? and company_id=? and status in ('estimado','cotizado','agendado')").bind(id,cid).run();
     const jb=await DB.prepare('select title from jobs where id=?').bind(id).first();
     await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],jb?.title||'','job-'+id,'work');
+    if(ty==='enroute'||ty==='start')ctx.waitUntil(autoMsg(env,cid,id,ty==='start'?'arrive':'enroute',{worker:nm}));
     return J({ok:1,at,hours:detail})}
   if(t==='jobs'&&sub==='log'&&m==='GET'){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
@@ -949,6 +987,7 @@ async function api(req,env,ctx,u,me){
     if(m==='PUT'&&id&&!direct&&body.job_id!==undefined&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
     if(m==='PUT'&&id){if(ks.length)await DB.prepare(`update ${t} set ${ks.map(k=>k+'=?').join(',')} where ${scope}`).bind(...ks.map(k=>body[k]),id,cid).run();
       if(t==='jobs'&&body.status!==undefined)await DB.prepare(['terminado','cobrado'].includes(body.status)?'update jobs set done_at=coalesce(done_at,?) where id=? and company_id=?':'update jobs set done_at=null where id=? and company_id=? and ?=?').bind(...(['terminado','cobrado'].includes(body.status)?[addDays(0),id,cid]:[id,cid,1,1])).run();
+      if(t==='jobs'&&role!=='worker'&&(body.date!==undefined||body.time!==undefined||body.time_end!==undefined||body.status!==undefined))ctx.waitUntil(autoMsg(env,cid,id,'assign'));
       return J({ok:1})}
     if(m==='DELETE'&&id){
       if(t==='clients'){if(!(await owns('clients',id)))return J({error:'not_found'},404);const c=await DB.prepare('select count(*) n from jobs where client_id=? and company_id=?').bind(id,cid).first();if(c.n)return J({error:'client_has_jobs'},409)}
@@ -972,7 +1011,7 @@ async function api(req,env,ctx,u,me){
       if(!wr||!(wr.pay_rate>0))continue;
       if((await DB.prepare('select 1 x from worker_pay where job_id=? and worker_id=?').bind(id,wid).first()))continue;
       const ap=autoPay(wr,job);if(ap)autos.push(DB.prepare('insert into worker_pay(id,company_id,job_id,worker_id,amount,note) values(?,?,?,?,?,?)').bind(uid(),cid,id,wid,ap.amount,ap.note))}
-    await DB.batch([...autos,DB.prepare('delete from job_workers where job_id=?').bind(id),...keep.map(w=>DB.prepare('insert into job_workers(job_id,worker_id) values(?,?)').bind(id,w)),...[...mine].filter(w=>!keep.includes(w)).map(w=>DB.prepare('delete from worker_pay where job_id=? and worker_id=? and paid=0 and company_id=?').bind(id,w,cid))]);return J({ok:1});
+    await DB.batch([...autos,DB.prepare('delete from job_workers where job_id=?').bind(id),...keep.map(w=>DB.prepare('insert into job_workers(job_id,worker_id) values(?,?)').bind(id,w)),...[...mine].filter(w=>!keep.includes(w)).map(w=>DB.prepare('delete from worker_pay where job_id=? and worker_id=? and paid=0 and company_id=?').bind(id,w,cid))]);if(keep.length)ctx.waitUntil(autoMsg(env,cid,id,'assign'));return J({ok:1});
   }
   if(t==='materials'&&sub==='receipt'){
     const mt=await DB.prepare('select m.id,m.job_id from materials m join jobs j on j.id=m.job_id where m.id=? and j.company_id=?').bind(id,cid).first();if(!mt)return J({error:'not_found'},404);
