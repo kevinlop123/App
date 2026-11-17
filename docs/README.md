@@ -11,5 +11,6 @@ Plataforma para pequeños negocios de servicios (handyman, limpieza, jardinería
 | [api.md](api.md) | Rutas públicas y API de administración |
 | [operacion.md](operacion.md) | Secretos, despliegue, base de datos, pruebas |
 | [lanzamiento.md](lanzamiento.md) | Lo que falta para vender: correo, SMS, Google, Stripe, legal |
+| [mejoras.md](mejoras.md) | Auditoría de código, diseño y funciones, priorizada |
 
 Stack: Cloudflare Worker `operix-app` + D1 `operix-db`. Un solo archivo `worker.js` generado con `python3 build.py`.
