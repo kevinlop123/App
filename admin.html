@@ -325,6 +325,19 @@ a:focus-visible,button:focus-visible,[data-act]:focus-visible{outline:3px solid 
 .agenda{background:var(--brand);box-shadow:0 8px 20px rgba(37,99,235,.28)}
 .kpis{grid-template-columns:repeat(2,1fr)}.kpi.k5{grid-column:1/-1}@media(min-width:900px){.kpis{grid-template-columns:repeat(3,1fr)!important}.kpi.k5{grid-column:auto}}
 </style>
+<style id="ds3">
+header:has(>.back){display:flex!important;align-items:center;gap:12px;padding-bottom:14px!important}
+header:has(>.back) h1{font-size:20px;margin:0;letter-spacing:-.01em}
+.sheet>div::before{content:"";display:block;width:40px;height:4px;border-radius:99px;background:#d3dae8;margin:-4px auto 14px}
+.frow>span{color:#0B1220}.frow>span small{color:#64708a}
+.s:empty{display:none}
+.card .x{width:36px;height:36px;border-radius:10px;background:#f4f6fb;color:#8a94a8;font-size:20px;line-height:1;display:inline-flex;align-items:center;justify-content:center}.card .x:hover,.card .x:active{background:#fee2e2;color:#c62828}
+.sheet label{color:#0B1220;font-weight:500;font-size:14px}
+.sheet input:focus,.sheet textarea:focus,.sheet select:focus,.chips button:focus-visible{outline:3px solid #2563EB44;outline-offset:1px;border-color:#2563EB}
+.card.tap{transition:transform .12s ease-out,box-shadow .12s}.card.tap:active{transform:scale(.99)}
+@media(prefers-reduced-motion:reduce){.card.tap{transition:none}.card.tap:active{transform:none}}
+.empty{color:#64708a}
+</style>
 </head>
 <body>
 <header id="hd"></header>
@@ -503,7 +516,7 @@ function render0(){
   <div class="sh">Cuenta</div><div class="sgrp"><div class="srow" style="cursor:default"><span class="ic s">👤</span><span class="tx"><b>${esc(D.me.name||'')}</b><small>${esc(D.me.email)}</small></span></div>${SR('chpw','🔑','s','Cambiar contraseña','')}${SR('','🚪','s','Cerrar sesión','',null,'/auth/logout')}${SR('','📵','r','Cerrar en todos los dispositivos','',null,'/auth/logout-all')}</div>
   <div class="s" style="text-align:center;margin-top:16px"><a href="/terms" target="_blank">Términos</a> · <a href="/privacy" target="_blank">Privacidad</a></div><div class="s" style="text-align:center;margin-top:6px">OPERIX · Run Everything Smarter.</div><input type="file" id="lf" accept="image/png,image/jpeg" style="display:none">`;$('#lf').onchange=uploadLogo}
  if(tab==='equipo'){
-  app.innerHTML=`<div class="btns" style="margin:0 0 12px"><button class="btn" data-act="payroll">📋 Planilla de pago</button></div>`+(D.workers.map(w=>`<div class="card tap" data-act="workerinfo" data-id="${w.id}"><div class="row"><div><div class="t">${esc(w.name)}</div><div class="s">${esc(w.skill||'')} · ${esc(w.phone||'')}</div>${w.pay_rate>0?`<div class="s">💵 Pago fijo: <b>${wRate(w)}</b></div>`:'<div class="s">Sin pago fijo</div>'}<div class="s">Por pagar <b class="${D.worker_pay.some(p=>p.worker_id===w.id&&!p.paid)?'red':''}">${money(D.worker_pay.filter(p=>p.worker_id===w.id&&!p.paid).reduce((s,p)=>s+p.amount,0))}</b> · Pagado ${money(D.worker_pay.filter(p=>p.worker_id===w.id&&p.paid).reduce((s,p)=>s+p.amount,0))}</div></div><div style="display:flex;gap:6px;align-items:center"><span class="pill">${D.jw.filter(x=>x.worker_id===w.id&&['agendado','proceso'].includes((jb(x.job_id)||{}).status)).length} activos</span><button class="x" data-act="delworker" data-id="${w.id}">×</button></div></div></div>`).join('')||'<div class="empty">Sin trabajadores.</div>');
+  app.innerHTML=`<div class="btns" style="margin:0 0 12px"><button class="btn" data-act="payroll">📋 Planilla de pago</button></div>`+(D.workers.map(w=>`<div class="card tap" data-act="workerinfo" data-id="${w.id}"><div class="row"><div><div class="t">${esc(w.name)}</div><div class="s">${esc([w.skill,w.phone].filter(Boolean).join(' · '))}</div>${w.pay_rate>0?`<div class="s">💵 Pago fijo: <b>${wRate(w)}</b></div>`:'<div class="s">Sin pago fijo</div>'}<div class="s">Por pagar <b class="${D.worker_pay.some(p=>p.worker_id===w.id&&!p.paid)?'red':''}">${money(D.worker_pay.filter(p=>p.worker_id===w.id&&!p.paid).reduce((s,p)=>s+p.amount,0))}</b> · Pagado ${money(D.worker_pay.filter(p=>p.worker_id===w.id&&p.paid).reduce((s,p)=>s+p.amount,0))}</div></div><div style="display:flex;gap:6px;align-items:center"><span class="pill">${D.jw.filter(x=>x.worker_id===w.id&&['agendado','proceso'].includes((jb(x.job_id)||{}).status)).length} activos</span><button class="x" data-act="delworker" data-id="${w.id}">×</button></div></div></div>`).join('')||'<div class="empty">Sin trabajadores.</div>');
   fab.innerHTML='<button class="btn fab" data-act="newworker">+</button>';
  }
 }
@@ -555,7 +568,7 @@ function settingsSheet(){const num=(k,l,sub,v)=>`<label class="frow"><span>${l}$
  <div class="sh">Impuestos y cobros</div><div class="sgrp">${num('tax_pct','Impuesto de venta (%)','Se suma en cada cotización nueva. Ej: 6.5',c.tax_pct)}${num('dep_pct','Depósito requerido (%)','Adelanto que pides al aprobar. Ej: 30',c.dep_pct)}${num('fee_pct','Comisión por uso de tarjeta (%)','Es el % que se agrega cuando tocas el botón en la cotización. Si lo dejas vacío usa 3.',c.fee_pct)}</div>
  <div class="sh">Trabajos</div><div class="sgrp">${sel('default_days','Días de trabajo',[['','Todos los días'],['1,2,3,4,5','Lunes a viernes'],['1,2,3,4,5,6','Lunes a sábado']],c.default_days,'Para trabajos de varios días')}</div>
  <div class="sh">Avisos al celular</div><div class="sgrp">${sel('notif_view','Cliente abre la cotización',yn,c.notif_view)}${sel('notif_resp','Acepta, rechaza o paga',yn,c.notif_resp)}${sel('notif_work','Trabajador marca entrada/salida',yn,c.notif_work)}</div>
- <div style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="fc" style="flex:1">Cerrar</button><button class="btn" id="fs" style="flex:1">Guardar</button></div>`);
+ <div class="btns" style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="fc" style="flex:1">Cerrar</button><button class="btn" id="fs" style="flex:1">Guardar</button></div>`);
  $('#fc').onclick=()=>$('#sheet').innerHTML='';
  $('#fs').onclick=()=>{const v={};['trade','quote_valid_days','default_lang','quote_message','default_days','notif_view','notif_resp','notif_work','tax_pct','dep_pct','fee_pct'].forEach(k=>v[k]=$('#c_'+k).value);$('#sheet').innerHTML='';go(()=>api('PUT','cfg',v))}}
 async function stripeSheet(){let st;try{st=await api('GET','stripe/status')}catch(e){return toast('No se pudo consultar Stripe.')}
@@ -564,7 +577,7 @@ async function stripeSheet(){let st;try{st=await api('GET','stripe/status')}catc
  if($('#sc'))$('#sc').onclick=async()=>{$('#sc').disabled=true;$('#sc').textContent='Abriendo Stripe…';try{const r=await api('POST','stripe/connect',{});location.href=r.url}catch(e){sheet(`<div class="t" style="font-size:17px">💳 Stripe no pudo continuar</div><div class="s" style="margin-top:8px">Mensaje de Stripe:</div><div style="background:#fef2f2;border-radius:10px;padding:10px;margin-top:6px;font-size:14px;word-break:break-word">${esc(e.detail||e.message)}</div><div class="btns"><button class="btn g" id="cl">Cerrar</button></div>`);$('#cl').onclick=()=>$('#sheet').innerHTML=''}};
  if($('#sd'))$('#sd').onclick=()=>form('¿Desconectar Stripe?',[{k:'x',l:'Tus facturas dejarán de mostrar el botón de pago con tarjeta. Tu cuenta de Stripe no se borra. Toca Guardar para confirmar.'}],async()=>{await api('POST','stripe/disconnect',{});toast('Stripe desconectado.')})}
 function form(title,fields,ok,btn){
- sheet(`<div class="t" style="font-size:17px">${title}</div>${fields.map(f=>`<label>${f.l}${f.t==='select'?`<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(f.v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`:f.t==='area'?`<textarea id="f_${f.k}" rows="4">${esc(f.v||'')}</textarea>`:`<input id="f_${f.k}" type="${f.t||'text'}" value="${esc(f.v||'')}" ${f.t==='number'?'inputmode="decimal" step="any"':''}>`}</label>`).join('')}
+ sheet(`<div class="t" style="font-size:18px">${title}</div>${fields.map(f=>`<label>${f.l}${f.req?' <b style="color:#dc2626">*</b>':''}${f.t==='select'?`<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(f.v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`:f.t==='area'?`<textarea id="f_${f.k}" rows="4">${esc(f.v||'')}</textarea>`:`<input id="f_${f.k}" type="${f.t||'text'}" value="${esc(f.v||'')}" ${f.t==='number'?'inputmode="decimal" step="any"':''}>`}</label>`).join('')}
  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="fc" style="flex:1">Cancelar</button><button class="btn" id="fs" style="flex:1">${btn||'Guardar'}</button></div>`);
  $('#fc').onclick=()=>$('#sheet').innerHTML='';
  $('#fs').onclick=()=>{const v={};fields.forEach(f=>v[f.k]=$('#f_'+f.k).value.trim());if(fields[0].req&&!v[fields[0].k])return;$('#sheet').innerHTML='';go(()=>ok(v))}}
