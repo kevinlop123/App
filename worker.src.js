@@ -267,6 +267,116 @@ const quoteItemsStmts=(env,qid,items)=>[env.DB.prepare('delete from quote_items 
 const incl=i=>!i.optional||!!i.selected,lineAmt=i=>Math.max(0,i.qty*i.price-(+i.disc||0));
 const r2=n=>Math.round((+n||0)*100)/100;
 const qCalc=(items,q)=>{const sub=items.filter(incl).reduce((s,i)=>s+lineAmt(i),0),disc=Math.min(sub,+(q&&q.discount)||0),base=sub-disc,tp=+(q&&q.tax)||0,fp=+(q&&q.fee)||0,dp=+(q&&q.dep)||0,tax=r2(base*tp/100),fee=r2((base+tax)*fp/100),total=r2(base+tax+fee);return{sub,disc,tax,fee,tp,fp,dp,total,dep:dp>0?Math.min(total,r2(total*dp/100)):0}};
+// ---- Excel (.xlsx) export: tiny zip + sheet writer, no dependencies ----
+const XL={crc:(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})()};
+XL.crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=XL.crc[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+XL.zip=files=>{const te=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const[name,txt]of files){const nb=te.encode(name),d=te.encode(txt),crc=XL.crc32(d);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,d);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+d.length}
+  let cs=0;for(const p of cd)cs+=p.length;
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  const all=[...parts,...cd,new Uint8Array(e.buffer)];let n=0;for(const p of all)n+=p.length;const out=new Uint8Array(n);let o=0;for(const p of all){out.set(p,o);o+=p.length}return out};
+XL.esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+XL.col=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+// style ids
+XL.S={def:0,head:1,money:3,date:4,title:5,sub:6,totM:7,totL:8,kL:9,kV:10,mon:11,int:12,totI:13,wrap:14};
+XL.serial=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));return m?Math.round((Date.UTC(+m[1],+m[2]-1,+m[3])-Date.UTC(1899,11,30))/864e5):null};
+// cell: string | number | {v,s} | {f,v,s}  (null/undefined -> empty)
+XL.sheet=(rows,o)=>{o=o||{};const cw=(o.widths||[]).map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+  const rx=rows.map((r,ri)=>{if(!r)return'';const cells=r.map((c,ci)=>{if(c==null||c==='')return'';if(typeof c!=='object')c={v:c};const ref=XL.col(ci)+(ri+1),s=c.s?` s="${c.s}"`:'';
+    if(c.f!==undefined){const isS=typeof c.v==='string';return`<c r="${ref}"${s}${isS?' t="str"':''}><f>${XL.esc(c.f)}</f><v>${isS?XL.esc(c.v):(+c.v||0)}</v></c>`}
+    if(typeof c.v==='number'&&isFinite(c.v))return`<c r="${ref}"${s}><v>${c.v}</v></c>`;
+    return`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${XL.esc(c.v)}</t></is></c>`}).join('');
+    return`<row r="${ri+1}"${o.heights&&o.heights[ri]?` ht="${o.heights[ri]}" customHeight="1"`:''}>${cells}</row>`}).join('');
+  const pane=o.freeze?`<pane ySplit="${o.freeze}" topLeftCell="A${o.freeze+1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>`:'';
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${o.grid===false?' showGridLines="0"':''}${o.sel?' tabSelected="1"':''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cw}</cols><sheetData>${rx}</sheetData>${o.filter?`<autoFilter ref="${o.filter}"/>`:''}${o.cf||''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="${o.land?'landscape':'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`};
+XL.styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]\\(&quot;$&quot;#,##0.00\\);&quot;-&quot;"/><numFmt numFmtId="165" formatCode="mm/dd/yyyy"/><numFmt numFmtId="166" formatCode="mmmm yyyy"/></numFmts>
+<fonts count="6"><font><sz val="10"/><color rgb="FF0B1220"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FF0B1220"/><name val="Arial"/></font><font><b/><sz val="18"/><color rgb="FF0B1220"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF667085"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FF2563EB"/><name val="Arial"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1220"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FA"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD0D7E5"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF0B1220"/></top><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="15"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1" indent="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="2" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="2" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
+<xf numFmtId="164" fontId="5" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="1" fontId="2" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<dxfs count="3"><dxf><font><b/><color rgb="FFB42318"/></font><fill><patternFill><bgColor rgb="FFFEE4E2"/></patternFill></fill></dxf><dxf><font><b/><color rgb="FF067647"/></font><fill><patternFill><bgColor rgb="FFDCFAE6"/></patternFill></fill></dxf><dxf><font><b/><color rgb="FFB54708"/></font><fill><patternFill><bgColor rgb="FFFEF0C7"/></patternFill></fill></dxf></dxfs></styleSheet>`;
+XL.book=(names,files)=>XL.zip([['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${names.map((n,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+ ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+ ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${names.map((n,i)=>`<sheet name="${XL.esc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+ ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((n,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${names.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+ ['xl/styles.xml',XL.styles],...files.map((x,i)=>[`xl/worksheets/sheet${i+1}.xml`,x])]);
+// Full report workbook from the company's data
+XL.report=async(DB,cid,gx)=>{
+  const S=XL.S,all=sql=>DB.prepare(sql).bind(cid).all().then(r=>r.results||[]);
+  const co=(await all('select name from companies where id=?'))[0]||{},
+   cls=await all('select id,name,phone,email,address from clients where company_id=? order by name collate nocase'),
+   jobs=await all('select id,client_id,title,status,date,notes from jobs where company_id=? order by coalesce(date,created_at) desc'),
+   qs=await all('select id,job_id,version,discount from quotes where company_id=? order by version desc'),
+   its=await all('select qi.quote_id,qi.qty,qi.price,qi.disc,qi.optional,qi.selected from quote_items qi join quotes q on q.id=qi.quote_id where q.company_id=?'),
+   pays=await all('select p.paid_at,p.job_id,p.amount,p.method from payments p join jobs j on j.id=p.job_id where j.company_id=? order by p.paid_at desc'),
+   mats=await all('select m.bought_at,m.job_id,m.description,m.cost,m.vendor from materials m join jobs j on j.id=m.job_id where j.company_id=? order by m.bought_at desc');
+  const xs={};((await DB.prepare("select k,v from settings where k like 'qx:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=qxClean(JSON.parse(r.v))}catch(e){}});
+  const r2=n=>Math.round(n*100)/100,curQ={};qs.forEach(q=>{if(!curQ[q.job_id])curQ[q.job_id]=q});
+  const qTot=q=>{if(!q)return 0;const x=xs[q.id]||{tax:0,fee:0,dep:0};let sub=0;its.forEach(i=>{if(i.quote_id===q.id&&(!i.optional||i.selected))sub+=Math.max(0,i.qty*i.price-(+i.disc||0))});
+    const base=sub-Math.min(sub,+q.discount||0),tax=Math.round(base*x.tax)/100,fee=Math.round((base+tax)*x.fee)/100;return Math.round((base+tax+fee)*100)/100};
+  const cn={};cls.forEach(c=>cn[c.id]=c.name||'');const jn={},jc={};jobs.forEach(j=>{jn[j.id]=j.title||'';jc[j.id]=cn[j.client_id]||''});
+  const stN=s=>({proceso:'Empezado',terminado:'Terminado',cobrado:'Terminado'})[s]||'Propuesta';
+  const paidBy={},matBy={};pays.forEach(p=>paidBy[p.job_id]=(paidBy[p.job_id]||0)+(+p.amount||0));mats.forEach(m=>matBy[m.job_id]=(matBy[m.job_id]||0)+(+m.cost||0));
+  const H=a=>a.map(v=>({v,s:S.head})),T=(v)=>({v:v==null?'':String(v)});
+  // Trabajos
+  const nJ=jobs.length,jl=Math.max(2,nJ+1),rowsJ=[H(['Fecha','Trabajo','Cliente','Estado','Valor del trabajo','Cobrado','Por cobrar','Pago','Materiales','Ganancia estimada','Notas'])];
+  const jd=jobs.map(j=>{const val=qTot(curQ[j.id]),pd=r2(paidBy[j.id]||0),due=r2(val-pd),mt=r2(matBy[j.id]||0);return{j,val,pd,due,mt,pago:val<=0?'Sin cotización':due<=0.005?'Pagado':pd>0?'Parcial':'Debe'}});
+  jd.forEach((d,i)=>{const r=i+2,sr=XL.serial(d.j.date);rowsJ.push([sr?{v:sr,s:S.date}:{v:'Sin fecha'},{v:d.j.title||''},T(cn[d.j.client_id]),{v:stN(d.j.status)},{v:d.val,s:S.money},{v:d.pd,s:S.money},{f:`E${r}-F${r}`,v:d.due,s:S.money},{f:`IF(E${r}<=0,"Sin cotización",IF(G${r}<=0.005,"Pagado",IF(F${r}>0,"Parcial","Debe")))`,v:d.pago},{v:d.mt,s:S.money},{f:`E${r}-I${r}`,v:r2(d.val-d.mt),s:S.money},{v:d.j.notes||'',s:S.wrap}])});
+  const sm=k=>r2(jd.reduce((a,d)=>a+d[k],0)),tV=sm('val'),tP=sm('pd'),tD=sm('due'),tM=sm('mt');
+  rowsJ.push(null,[null,{v:'TOTAL',s:S.totL},{v:'',s:S.totL},{v:'',s:S.totL},{f:`SUM(E2:E${jl})`,v:tV,s:S.totM},{f:`SUM(F2:F${jl})`,v:tP,s:S.totM},{f:`SUM(G2:G${jl})`,v:tD,s:S.totM},{v:'',s:S.totL},{f:`SUM(I2:I${jl})`,v:tM,s:S.totM},{f:`SUM(J2:J${jl})`,v:r2(tV-tM),s:S.totM}]);
+  const cfJ=`<conditionalFormatting sqref="H2:H${jl}"><cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>"Debe"</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="2" operator="equal"><formula>"Pagado"</formula></cfRule><cfRule type="cellIs" dxfId="2" priority="3" operator="equal"><formula>"Parcial"</formula></cfRule></conditionalFormatting>`;
+  const sJ=XL.sheet(rowsJ,{widths:[13,34,24,13,18,16,16,16,16,18,36],freeze:1,filter:`A1:K${jl}`,cf:cfJ,land:1,heights:{0:28}});
+  // Pagos
+  const nP=pays.length,pl=Math.max(2,nP+1),rowsP=[H(['Fecha','Trabajo','Cliente','Monto','Método'])];
+  pays.forEach(p=>{const sr=XL.serial(p.paid_at);rowsP.push([sr?{v:sr,s:S.date}:{v:''},T(jn[p.job_id]),T(jc[p.job_id]),{v:r2(+p.amount||0),s:S.money},T(p.method)])});
+  const tPay=r2(pays.reduce((a,p)=>a+(+p.amount||0),0));rowsP.push(null,[null,{v:'TOTAL',s:S.totL},{v:'',s:S.totL},{f:`SUM(D2:D${pl})`,v:tPay,s:S.totM}]);
+  const sP=XL.sheet(rowsP,{widths:[13,34,24,16,18],freeze:1,filter:`A1:E${pl}`,heights:{0:28}});
+  // Materiales
+  const nM=mats.length,ml=Math.max(2,nM+1),rowsM=[H(['Fecha','Trabajo','Descripción','Costo','Proveedor'])];
+  mats.forEach(m=>{const sr=XL.serial(m.bought_at);rowsM.push([sr?{v:sr,s:S.date}:{v:''},T(jn[m.job_id]),T(m.description),{v:r2(+m.cost||0),s:S.money},T(m.vendor)])});
+  const tMat=r2(mats.reduce((a,m)=>a+(+m.cost||0),0));rowsM.push(null,[null,{v:'TOTAL',s:S.totL},{v:'',s:S.totL},{f:`SUM(D2:D${ml})`,v:tMat,s:S.totM}]);
+  const sM=XL.sheet(rowsM,{widths:[13,34,38,16,24],freeze:1,filter:`A1:E${ml}`,heights:{0:28}});
+  // Clientes
+  const nC=cls.length,cl=Math.max(2,nC+1),rowsC=[H(['Cliente','Teléfono','Correo','Dirección','Trabajos','Valor total','Por cobrar'])];
+  cls.forEach((c,i)=>{const r=i+2,mine=jd.filter(d=>d.j.client_id===c.id);rowsC.push([T(c.name),T(c.phone),T(c.email),T(c.address),{f:`COUNTIF(Trabajos!$C$2:$C$${jl},A${r})`,v:mine.length,s:S.int},{f:`SUMIF(Trabajos!$C$2:$C$${jl},A${r},Trabajos!$E$2:$E$${jl})`,v:r2(mine.reduce((a,d)=>a+d.val,0)),s:S.money},{f:`SUMIF(Trabajos!$C$2:$C$${jl},A${r},Trabajos!$G$2:$G$${jl})`,v:r2(mine.reduce((a,d)=>a+d.due,0)),s:S.money}])});
+  const sC=XL.sheet(rowsC,{widths:[28,18,30,36,11,16,16],freeze:1,filter:`A1:G${cl}`,heights:{0:28}});
+  // Resumen
+  const d0=new Date(),today=`${String(d0.getMonth()+1).padStart(2,'0')}/${String(d0.getDate()).padStart(2,'0')}/${d0.getFullYear()}`;
+  const R=[];R[0]=[{v:co.name||'Mi negocio',s:S.title}];R[1]=[{v:`Reporte de trabajos, cobros y materiales · ${today}`,s:S.sub}];
+  R[3]=['Valor de trabajos','Cobrado','Por cobrar','Materiales','Ganancia estimada'].map(v=>({v,s:S.kL}));
+  R[4]=[{f:`SUM(Trabajos!E2:E${jl})`,v:tV,s:S.kV},{f:`SUM(Pagos!D2:D${pl})`,v:tPay,s:S.kV},{f:`SUM(Trabajos!G2:G${jl})`,v:tD,s:S.kV},{f:`SUM(Materiales!D2:D${ml})`,v:tMat,s:S.kV},{f:`B5-D5`,v:r2(tPay-tMat),s:S.kV}];
+  R[6]=H(['Por estado','Trabajos','Valor','Cobrado','Por cobrar']);
+  ['Propuesta','Empezado','Terminado'].forEach((e,i)=>{const r=8+i,m=jd.filter(d=>stN(d.j.status)===e),a=k=>r2(m.reduce((s,d)=>s+d[k],0));
+    R[7+i]=[{v:e},{f:`COUNTIF(Trabajos!$D$2:$D$${jl},A${r})`,v:m.length,s:S.int},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$E$2:$E$${jl})`,v:a('val'),s:S.money},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$F$2:$F$${jl})`,v:a('pd'),s:S.money},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$G$2:$G$${jl})`,v:a('due'),s:S.money}]});
+  R[10]=[{v:'TOTAL',s:S.totL},{f:'SUM(B8:B10)',v:nJ,s:S.totI},{f:'SUM(C8:C10)',v:tV,s:S.totM},{f:'SUM(D8:D10)',v:tP,s:S.totM},{f:'SUM(E8:E10)',v:tD,s:S.totM}];
+  R[12]=H(['Mes','Cobrado','Materiales','Neto']);
+  for(let i=0;i<12;i++){const dt=new Date(Date.UTC(d0.getFullYear(),d0.getMonth()-11+i,1)),ym=dt.toISOString().slice(0,7),r=14+i,sr=XL.serial(ym+'-01');
+    const pm=r2(pays.filter(p=>String(p.paid_at||'').startsWith(ym)).reduce((a,p)=>a+(+p.amount||0),0)),mm=r2(mats.filter(m=>String(m.bought_at||'').startsWith(ym)).reduce((a,m)=>a+(+m.cost||0),0));
+    R[r-1]=[{v:sr,s:S.mon},{f:`SUMIFS(Pagos!$D$2:$D$${pl},Pagos!$A$2:$A$${pl},">="&A${r},Pagos!$A$2:$A$${pl},"<"&EDATE(A${r},1))`,v:pm,s:S.money},{f:`SUMIFS(Materiales!$D$2:$D$${ml},Materiales!$A$2:$A$${ml},">="&A${r},Materiales!$A$2:$A$${ml},"<"&EDATE(A${r},1))`,v:mm,s:S.money},{f:`B${r}-C${r}`,v:r2(pm-mm),s:S.money}]}
+  R[26]=[{v:'Valor del trabajo = total de la cotización vigente (con impuesto y cargos). Ganancia estimada = cobrado − materiales. Los totales se recalculan solos si editas las otras hojas.',s:S.sub}];
+  const sR=XL.sheet(R,{widths:[30,20,20,20,22],grid:false,sel:1,heights:{0:30,3:20,4:30,6:26,12:26}});
+  return XL.book(['Resumen','Trabajos','Pagos','Materiales','Clientes'],[sR,sJ,sP,sM,sC])};
+
 const qxClean=o=>({tax:Math.max(0,Math.min(30,+(o&&o.tax)||0)),fee:Math.max(0,Math.min(10,+(o&&o.fee)||0)),dep:Math.max(0,Math.min(100,+(o&&o.dep)||0))});
 async function getQx(env,id){const r=await env.DB.prepare('select v from settings where k=?').bind('qx:'+id).first();try{return qxClean(JSON.parse((r||{}).v||'{}'))}catch(e){return qxClean({})}}
 const setQx=(env,id,o)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('qx:'+id,JSON.stringify(qxClean(o))).run();
@@ -767,6 +877,7 @@ async function api(req,env,ctx,u,me){
       payments:'select p.paid_at,j.title job,p.amount,p.method from payments p join jobs j on j.id=p.job_id where j.company_id=? order by p.paid_at desc',
       materials:'select j.title job,m.description,m.cost,m.vendor,m.bought_at from materials m join jobs j on j.id=m.job_id where j.company_id=? order by m.bought_at desc'};
     const day=now().slice(0,10);
+    if(fmt==='xlsx'){const bin=await XL.report(DB,cid);return new Response(bin,{headers:{'content-type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','content-disposition':`attachment; filename="operix-reporte-${day}.xlsx"`,'cache-control':'no-store'}})}
     if(fmt==='csv'&&sets[tb]){const rows=await q(sets[tb]);const cols=rows.length?Object.keys(rows[0]):[];
       const esc2=v=>{v=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(v)&&isNaN(Number(v)))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
       const csv='﻿'+[cols.join(','),...rows.map(r=>cols.map(c=>esc2(r[c])).join(','))].join('\r\n');

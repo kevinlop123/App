@@ -20,6 +20,7 @@ const q=await A('POST','quotes',{job_id:j.id,lang:'en',items:[{description:'Lám
 await A('POST','stripe/connect',{});
 const b=await pw.chromium.launch();const errs=[];const results=[];
 const step=(n,ok,x)=>{results.push([n,ok,x]);};
+{const x=await raw('/api/admin/export?fmt=xlsx',{headers:{cookie:'lt=t; '+sid}});const u=new Uint8Array(await x.arrayBuffer());step('export xlsx',x.status===200&&u[0]===0x50&&u[1]===0x4b&&u.length>3000,x.status+' '+u.length)}
 for(const vp of [{width:430,height:900,name:'movil'},{width:1280,height:800,name:'escritorio'}]){
  const ctx=await b.newContext({viewport:{width:vp.width,height:vp.height}});await ctx.addCookies([{name:'lt',value:'t',url:s.origin},{name:sid.split('=')[0],value:sid.split('=').slice(1).join('='),url:s.origin}]);
  const p=await ctx.newPage();p.on('pageerror',e=>errs.push(vp.name+': '+e.message+' | '+(e.stack||'').split('\n').slice(0,3).join(' / ')));p.on('console',m=>{if(m.type()==='error'&&!/favicon|Failed to load resource/.test(m.text()))errs.push(vp.name+' console: '+m.text())});
