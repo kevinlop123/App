@@ -348,6 +348,30 @@ input[type=file]::file-selector-button{margin-right:12px;border:0;border-radius:
 .emp{display:flex;flex-direction:column;gap:4px;align-items:center;padding:28px 12px!important}.emp b{color:#0B1220;font-size:16px}.emp span{max-width:260px}
 .chk{align-items:center;min-height:48px}.cki{width:24px;height:24px;border-radius:50%;border:2px solid #cbd3e3;flex:none;display:grid;place-items:center;background:#fff}.cki.on{background:#16a34a;border-color:#16a34a}.cki.on::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.chk.ok{color:#0B1220}
 </style>
+<style id="ds5">
+.sheet>div:has(.cht){display:flex;flex-direction:column;height:min(680px,calc(100dvh - 48px - env(safe-area-inset-top)));padding:0!important;overflow:hidden}
+.sheet>div:has(.cht)::before{margin:8px auto 0;flex:none}
+.cht{display:flex;flex-direction:column;flex:1;min-height:0}
+.chh{display:flex;align-items:center;gap:10px;padding:10px 12px 12px 16px;border-bottom:1px solid var(--ln);flex:none}
+.cha{width:40px;height:40px;border-radius:12px;overflow:hidden;flex:none;background:var(--ink)}.cha img{display:block;width:100%;height:100%}
+.chn{flex:1;min-width:0;display:flex;flex-direction:column}.chn b{font-size:16px;color:var(--ink);line-height:1.2}.chn small{font-size:12.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chm{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth}
+.cmg{max-width:86%;padding:10px 14px;border-radius:18px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;animation:cmIn .28s cubic-bezier(.22,1,.36,1)}
+.cmg.u{align-self:flex-end;background:var(--brand,#2563EB);color:#fff;border-bottom-right-radius:6px}
+.cmg.a{align-self:flex-start;background:#f1f4fa;color:var(--ink);border-bottom-left-radius:6px}
+.cmg.ty{display:flex;gap:5px;padding:14px 16px}.cmg.ty i{width:7px;height:7px;border-radius:50%;background:#94a3b8;animation:cmDot 1.1s ease-in-out infinite}.cmg.ty i:nth-child(2){animation-delay:.15s}.cmg.ty i:nth-child(3){animation-delay:.3s}
+.che{margin:auto;text-align:center;padding:8px 4px;max-width:420px}.che b{display:block;font-size:19px;color:var(--ink);margin-top:12px}.che p{margin:6px 0 0;color:#64748b;font-size:14px;line-height:1.5}
+.chw{display:inline-block;width:56px;height:56px;border-radius:16px;overflow:hidden;background:var(--ink)}.chw img{display:block;width:100%;height:100%}
+.chp{display:flex;flex-direction:column;gap:8px;margin-top:18px}.chp button{border:1px solid var(--ln);background:#fff;border-radius:14px;padding:11px 14px;font-size:14px;color:var(--ink);text-align:left;cursor:pointer;transition:background-color .15s,border-color .15s,transform .15s}.chp button:hover{background:#f5f8ff;border-color:#2563EB66}.chp button:active{transform:scale(.98)}
+.chc{display:flex;align-items:flex-end;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--ln);background:#fff;flex:none}
+.chc textarea{flex:1;min-width:0;width:auto;margin:0;resize:none;max-height:120px;border-radius:22px;padding:11px 16px;line-height:1.4;overflow-y:auto}
+.chb{width:44px;height:44px;border-radius:50%;border:0;background:var(--brand,#2563EB);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;transition:opacity .15s,transform .15s}.chb:disabled{opacity:.3;cursor:default}.chb:not(:disabled):active{transform:scale(.92)}
+#cxs{flex:none;max-height:40%;overflow-y:auto}
+.prp{margin:4px 12px 10px;padding:12px 14px;border:1px solid #2563EB44;background:#f5f8ff;border-radius:16px;animation:cmIn .28s cubic-bezier(.22,1,.36,1)}.prp .prt{font-weight:700;font-size:14px;margin-bottom:6px}.prp .btns{display:flex;gap:8px;margin-top:10px}
+@keyframes cmIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes cmDot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.cmg,.prp{animation:none}.cmg.ty i{animation:none;opacity:.6}.chm{scroll-behavior:auto}}
+</style>
 <style id="ds4">
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
@@ -780,26 +804,52 @@ function showAiKey(){sheet(`<div class="t" style="font-size:17px">🤖 Asistente
 
 function orb(){const w=$('#aiw');if(!w)return;if(!D||ROLE()==='worker'){w.innerHTML='';return}if(!w.firstChild)w.innerHTML='<button id="aib" data-act="askai" aria-label="Asistente IA"><i></i><img src="/m/icon.png" alt=""><b></b></button>';const b=$('#aib');if(b){b.className=AI_ON?'':'off';b.style.display=view?'none':''}}
 const AQ=[];
+/* Chat compartido: se construye una vez y solo agrega burbujas (sin redibujar la hoja). */
+const cbub=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+function chatShell(o){
+ const fine=matchMedia('(pointer:fine)').matches;
+ sheet(`<div class="cht"><div class="chh"><span class="cha"><img src="/m/icon.png" alt="" width="40" height="40"></span><span class="chn"><b>${o.title}</b><small>${o.sub}</small></span><button class="x" id="cn" aria-label="Nueva conversación" title="Nueva conversación"${o.msgs.length?'':' hidden'}>↺</button><button class="x" id="cl" aria-label="Cerrar">✕</button></div>
+ <div class="chm" id="cm" role="log" aria-live="polite" aria-label="Conversación"></div>
+ <div id="cxs"></div>
+ <form class="chc" id="cf" autocomplete="off"><textarea id="ci" rows="1" placeholder="${o.ph}" aria-label="Mensaje" enterkeyhint="send" spellcheck="true"></textarea><button class="chb" id="cs" type="submit" aria-label="Enviar" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form></div>`);
+ const cm=$('#cm'),ci=$('#ci'),cs=$('#cs'),cn=$('#cn');let busy=false;
+ const down=()=>{cm.scrollTop=cm.scrollHeight};
+ const add=(r,t)=>{const d=document.createElement('div');d.className='cmg '+(r==='user'?'u':'a');d.innerHTML=cbub(t);cm.appendChild(d);down();return d};
+ const empty=()=>{const e=cm.querySelector('.che');if(e)e.remove()};
+ const welcome=()=>{cm.innerHTML=`<div class="che"><span class="chw"><img src="/m/icon.png" alt="" width="56" height="56"></span><b>${o.welcome}</b><p>${o.hint}</p><div class="chp">${o.sugs.map(t=>`<button type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;cm.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>go(b.dataset.q))};
+ const grow=()=>{ci.style.height='auto';ci.style.height=Math.min(ci.scrollHeight+2,120)+'px'};
+ const sync=()=>{cs.disabled=busy||!ci.value.trim()};
+ const typing=()=>{const d=document.createElement('div');d.className='cmg a ty';d.setAttribute('aria-label','Escribiendo');d.innerHTML='<i></i><i></i><i></i>';cm.appendChild(d);down();return d};
+ const go=async t=>{t=(t||'').trim();if(!t||busy)return;busy=true;empty();o.msgs.push({role:'user',content:t});o.before&&o.before();const ub=add('user',t);ci.value='';grow();sync();cn.hidden=false;const th=typing();
+  try{const r=await o.ask(o.msgs);th.remove();const tx=r.text||'…';o.msgs.push({role:'assistant',content:tx});add('assistant',tx);o.after&&o.after(r)}
+  catch(e){th.remove();ub.remove();o.msgs.pop();ci.value=t;grow();if(!o.msgs.length){welcome();cn.hidden=true}aiErr(e)}
+  busy=false;sync();if(fine)ci.focus()};
+ if(o.msgs.length)o.msgs.forEach(m=>add(m.role,m.content));else welcome();
+ ci.oninput=()=>{grow();sync()};
+ ci.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&fine){e.preventDefault();go(ci.value)}};
+ $('#cf').onsubmit=e=>{e.preventDefault();go(ci.value)};
+ $('#cl').onclick=()=>$('#sheet').innerHTML='';
+ cn.onclick=()=>{if(busy)return;o.msgs.length=0;o.reset&&o.reset();cn.hidden=true;welcome();$('#cxs').innerHTML='';ci.value='';grow();sync()};
+ down();if(fine)ci.focus();
+ return{add,slot:$('#cxs'),down}}
 function showAsk(){if(!AI_ON){showAiKey();return}
- sheet(`<div class="row"><div class="t" style="font-size:17px">OPERIX AI</div><button class="x" id="cl" style="color:#64748b">✕</button></div><div class="s">Pregúntame por tus trabajos, cobros, materiales y ganancias.</div><div id="am" style="margin-top:8px;max-height:46vh;overflow:auto">${AQ.map(m=>`<div class="msg ${m.role==='user'?'u':'a'}">${esc(m.content)}</div>`).join('')}</div>${AQ.length?'':'<div class="sug">'+['¿Cuánto cobré este mes?','¿Quién me debe dinero?','¿Qué trabajo dejó menos margen?','¿Cuánto he gastado en materiales?'].map(t=>`<button data-q="${esc(t)}">${esc(t)}</button>`).join('')+'</div>'}<textarea id="ci" rows="2" placeholder="Escribe tu pregunta…"></textarea><div class="btns"><button class="btn" id="cs">Preguntar</button><button class="btn g" id="cx">Cerrar</button>${AQ.length?'<button class="btn g" id="cn">Nueva</button>':''}</div>`);
- const am=$('#am');am.scrollTop=am.scrollHeight;$('#cl').onclick=$('#cx').onclick=()=>$('#sheet').innerHTML='';if($('#cn'))$('#cn').onclick=()=>{AQ.length=0;showAsk()};
- const go=async t=>{t=(t||'').trim();if(!t)return;AQ.push({role:'user',content:t});am.insertAdjacentHTML('beforeend',`<div class="msg u">${esc(t)}</div><div class="msg a th" id="th">Pensando…</div>`);am.scrollTop=am.scrollHeight;$('#ci').value='';$('#cs').disabled=true;
-  try{const r=await api('POST','ai/ask',{messages:AQ});AQ.push({role:'assistant',content:r.text||'…'})}catch(e){AQ.pop();aiErr(e)}showAsk()};
- $('#cs').onclick=()=>go($('#ci').value);document.querySelectorAll('.sug [data-q]').forEach(b=>b.onclick=()=>go(b.dataset.q))}
+ chatShell({title:'OPERIX AI',sub:'Con los datos de tu negocio',welcome:'¿Qué quieres saber?',hint:'Pregúntame por tus trabajos, cobros, materiales y ganancias.',ph:'Escribe tu pregunta…',msgs:AQ,
+  sugs:['¿Cuánto cobré este mes?','¿Quién me debe dinero?','¿Qué trabajo dejó menos margen?','¿Cuánto he gastado en materiales?'],
+  ask:async m=>{const r=await api('POST','ai/ask',{messages:m});return{text:r.text}}})}
 let CH={qid:null,msgs:[],prop:null};
 function chatTotal(items,disc){const s=items.filter(i=>!i.optional).reduce((a,i)=>a+Math.max(0,i.qty*i.price-(+i.disc||0)),0);return s-Math.min(s,disc||0)}
 function showChat(qid){if(!AI_ON){showAiKey();return}if(CH.qid!==qid){CH={qid,msgs:[],prop:null}}
- const x=D.quotes.find(z=>z.id===qid);
- const body=()=>`<div class="t" style="font-size:17px">🤖 Asistente de cotización</div><div class="s">Dile qué agregar, quitar o cambiar. Ej: “agrega pintura de la sala por $800 y un 10% de descuento”. Tú confirmas antes de aplicar.</div>
-  <div id="cm" style="max-height:38vh;overflow:auto;margin:10px 0">${CH.msgs.map(m=>`<div class="card" style="margin:6px 0;padding:10px 12px;${m.role==='user'?'background:#eef2ff':''}white-space:pre-wrap;font-size:14px">${esc(m.content)}</div>`).join('')||'<div class="empty">Escribe tu primer mensaje.</div>'}</div>
-  ${CH.prop?`<div class="card" style="border:2px solid #2563EB44;padding:12px"><div class="t" style="font-size:14px">Cambios propuestos</div>${CH.prop.items.map(i=>`<div class="kv"><span>${esc(i.description)}${i.optional?' <span class="pill">Opcional</span>':''}${i.disc>0?'<br><span class="s">Descuento −'+money(i.disc)+'</span>':''}</span><span>${money(Math.max(0,i.qty*i.price-(+i.disc||0)))}</span></div>`).join('')}<div class="kv"><b>Total${CH.prop.discount?' (con descuento '+money(CH.prop.discount)+')':''}</b><b>${money(chatTotal(CH.prop.items,CH.prop.discount!=null?CH.prop.discount:x.discount))}</b></div><div class="btns"><button class="btn" id="cap">✓ Aplicar cambios</button><button class="btn g" id="cdis">Descartar</button></div></div>`:''}
-  <textarea id="ci" rows="2" placeholder="Escribe aquí…"></textarea><div class="btns"><button class="btn" id="cs">Enviar</button><button class="btn g" id="cl">Cerrar</button></div>`;
- const draw=()=>{sheet(body());$('#cl').onclick=()=>$('#sheet').innerHTML='';const cm=$('#cm');cm.scrollTop=cm.scrollHeight;
-  $('#cs').onclick=async()=>{const t=$('#ci').value.trim();if(!t)return;CH.msgs.push({role:'user',content:t});CH.prop=null;draw();$('#cs').disabled=true;$('#cs').textContent='Pensando…';
-   try{const r=await api('POST','ai/quote',{quote_id:qid,messages:CH.msgs});CH.msgs.push({role:'assistant',content:r.reply||'(sin respuesta)'});if(r.items&&r.items.length)CH.prop={items:r.items,discount:r.discount}}catch(e){CH.msgs.pop();aiErr(e)}draw()};
-  if($('#cap'))$('#cap').onclick=async()=>{const p=CH.prop;try{const b={items:p.items};if(p.discount!=null)b.discount=p.discount;await api('PUT','quotes/'+qid,b);await load();CH.prop=null;CH.msgs.push({role:'assistant',content:'✅ Cambios aplicados a la cotización.'});draw()}catch(e){aiErr(e)}};
-  if($('#cdis'))$('#cdis').onclick=()=>{CH.prop=null;draw()}};
- draw()}
+ const X=()=>D.quotes.find(z=>z.id===qid)||{};let ui;
+ const prop=()=>{const s=ui.slot,p=CH.prop;if(!p){s.innerHTML='';return}
+  s.innerHTML=`<div class="prp"><div class="prt">Cambios propuestos</div>${p.items.map(i=>`<div class="kv"><span>${esc(i.description)}${i.optional?' <span class="pill">Opcional</span>':''}${i.disc>0?'<br><span class="s">Descuento −'+money(i.disc)+'</span>':''}</span><span>${money(Math.max(0,i.qty*i.price-(+i.disc||0)))}</span></div>`).join('')}<div class="kv"><b>Total${p.discount?' (con descuento '+money(p.discount)+')':''}</b><b>${money(chatTotal(p.items,p.discount!=null?p.discount:X().discount))}</b></div><div class="btns"><button class="btn" id="cap">Aplicar cambios</button><button class="btn g" id="cdis">Descartar</button></div></div>`;ui.down();
+  $('#cdis').onclick=()=>{CH.prop=null;prop()};
+  $('#cap').onclick=async()=>{const b0=$('#cap');b0.disabled=true;try{const q={items:p.items};if(p.discount!=null)q.discount=p.discount;await api('PUT','quotes/'+qid,q);await load();CH.prop=null;const tx='Cambios aplicados a la cotización.';CH.msgs.push({role:'assistant',content:tx});ui.add('assistant',tx);prop()}catch(e){b0.disabled=false;aiErr(e)}}};
+ ui=chatShell({title:'Asistente de cotización',sub:'Tú confirmas antes de aplicar',welcome:'¿Qué cambiamos?',hint:'Dime qué agregar, quitar o cambiar. Ej: “agrega pintura de la sala por $800 y un 10% de descuento”.',ph:'Escribe aquí…',msgs:CH.msgs,
+  sugs:['Agrega mano de obra por $150','Aplica un 10% de descuento','Quita el último concepto','Haz opcional el último concepto'],
+  before:()=>{CH.prop=null;ui&&ui.slot&&(ui.slot.innerHTML='')},reset:()=>{CH.prop=null},
+  ask:async m=>{const r=await api('POST','ai/quote',{quote_id:qid,messages:m});return{text:r.reply||'(sin respuesta)',items:r.items,discount:r.discount}},
+  after:r=>{if(r.items&&r.items.length){CH.prop={items:r.items,discount:r.discount};prop()}}});
+ if(CH.prop)prop()}
 // --- Análisis
 let AN={p:'90'};
 function anRange(){const t=new Date(),e=iso(t);if(AN.p==='mes')return[e.slice(0,7)+'-01','9999'];if(AN.p==='90'){const d=new Date(t);d.setDate(d.getDate()-90);return[iso(d),'9999']}if(AN.p==='anio')return[e.slice(0,4)+'-01-01','9999'];return['0000','9999']}
