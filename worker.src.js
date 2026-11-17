@@ -819,7 +819,7 @@ async function api(req,env,ctx,u,me){
       if(!direct&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
       const nid=uid();await DB.prepare(`insert into ${t}(id${direct?',company_id':''}${ks.map(k=>','+k).join('')}) values(?${direct?',?':''}${',?'.repeat(ks.length)})`).bind(nid,...(direct?[cid]:[]),...ks.map(k=>body[k])).run();if(t==='jobs'&&jdays)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('jd:'+nid,jdays).run();return J({id:nid});
     }
-    if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return J({error:'not_found'},404);
+    if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return m==='DELETE'?J({ok:1,gone:1}):J({error:'not_found'},404);
     if(m==='PUT'&&id&&!direct&&body.job_id!==undefined&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
     if(m==='PUT'&&id){if(ks.length)await DB.prepare(`update ${t} set ${ks.map(k=>k+'=?').join(',')} where ${scope}`).bind(...ks.map(k=>body[k]),id,cid).run();
       if(t==='jobs'&&body.status!==undefined)await DB.prepare(['terminado','cobrado'].includes(body.status)?'update jobs set done_at=coalesce(done_at,?) where id=? and company_id=?':'update jobs set done_at=null where id=? and company_id=? and ?=?').bind(...(['terminado','cobrado'].includes(body.status)?[addDays(0),id,cid]:[id,cid,1,1])).run();
