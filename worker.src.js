@@ -507,6 +507,9 @@ async function visionAI(env,{system,text,dataUrl,max}){
   if(!env.AI)throw new Error('Workers AI no disponible');
   const T=o=>{const t=typeof o==='string'?o:(o&&(o.response||o.description||(o.choices&&o.choices[0]&&o.choices[0].message&&o.choices[0].message.content)))||'';return(t&&typeof t==='object')?JSON.stringify(t):String(t||'')};
   let lastErr=null;
+  for(const model of['@cf/meta/llama-4-scout-17b-16e-instruct']){try{
+    const o=await env.AI.run(model,{messages:[{role:'system',content:system},{role:'user',content:[{type:'text',text},{type:'image_url',image_url:{url:dataUrl}}]}],max_tokens:max||600});
+    const t=T(o);if(t.trim()&&/\{/.test(t))return t}catch(e){lastErr=e}}
   const VM='@cf/meta/llama-3.2-11b-vision-instruct';
   for(let k=0;k<2;k++){try{
     const o=await env.AI.run(VM,{messages:[{role:'system',content:system},{role:'user',content:text}],image:dataUrl,max_tokens:max||600});
