@@ -409,6 +409,12 @@ input[type=file]::file-selector-button{margin-right:12px;border:0;border-radius:
 @keyframes cmDot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.cmg,.prp{animation:none}.cmg.ty i{animation:none;opacity:.6}.chm{scroll-behavior:auto}}
 </style>
+<style id="ds7">
+html,body{overflow-x:hidden;overscroll-behavior-x:none}
+#app{overflow-x:clip;max-width:100vw}
+.kv{gap:10px}.kv>span{min-width:0;overflow-wrap:anywhere}.kv>span span:last-child,.kv>span .s{white-space:normal}.kv>button,.kv>b:last-child{flex:none}
+.card,.srow .tx,.row>*{min-width:0}.card .t,.card .s{overflow-wrap:anywhere}
+</style>
 <style id="ds6">
 @keyframes shOut{to{opacity:0}}@keyframes shDown{to{transform:translateY(32px);opacity:0}}
 .sheet.out{animation:shOut .2s ease-in forwards;pointer-events:none}
