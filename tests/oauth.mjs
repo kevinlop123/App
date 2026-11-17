@@ -11,7 +11,7 @@ let pass=0,fail=0;const fails=[];const ok=(c,n,x)=>{if(c)pass++;else{fail++;fail
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});
 // usuario existente
 await raw('/auth/signup',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'company=Co&name=Ana&email=ana@gmail.com&password=secret123&trade=plomeria&agree=on'});
-let r=await raw('/login');let h=await r.text();ok(/Continuar con Google/.test(h)&&/Continuar con Microsoft/.test(h),'botones visibles en login');
+let r=await raw('/login');let h=await r.text();ok(/Continuar con Google/.test(h)&&/Continuar con Outlook/.test(h),'botones visibles en login');
 async function flow(provider,claims,mut){const st=await raw('/auth/oauth/'+provider);const loc=st.headers.get('location')||'';const sc=(st.headers.get('set-cookie')||'').split(';')[0];const q=new URL(loc).searchParams;
  const info={st,loc,q,sc};NEXT=b=>({...claims(q),aud:provider==='google'?process.env.GOOGLE_CLIENT_ID:process.env.MS_CLIENT_ID});if(mut)mut(info);
  const cb=await raw('/auth/oauth/'+provider+'/callback?code=abc&state='+(info.state||q.get('state')),{headers:{cookie:'lt=t; '+(info.cookie||sc)}});return {cb,info}}
