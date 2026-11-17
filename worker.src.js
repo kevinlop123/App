@@ -851,7 +851,7 @@ async function api(req,env,ctx,u,me){
   if(t==='materials'&&sub==='receipt'){
     const mt=await DB.prepare('select m.id,m.job_id from materials m join jobs j on j.id=m.job_id where m.id=? and j.company_id=?').bind(id,cid).first();if(!mt)return J({error:'not_found'},404);
     if(m==='GET'){const r=await DB.prepare('select data from mat_receipts where material_id=?').bind(id).first();return J({data:r?r.data:null})}
-    if(m==='PUT'){if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>450000)return J({error:'bad_photo'},400);
+    if(m==='PUT'){if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>700000)return J({error:'bad_photo'},400);
       await DB.batch([DB.prepare('delete from mat_receipts where material_id=?').bind(id),DB.prepare('insert into mat_receipts(id,material_id,job_id,company_id,data) values(?,?,?,?,?)').bind(uid(),id,mt.job_id,cid,body.data)]);return J({ok:1})}
     if(m==='DELETE'){await DB.prepare('delete from mat_receipts where material_id=?').bind(id).run();return J({ok:1})}
   }
@@ -873,7 +873,7 @@ async function api(req,env,ctx,u,me){
     if(await rlBlocked(env,'ai:'+cid,60,36e5))return J({error:'ai_limit'},429);await rlHit(env,'ai:'+cid,36e5);
     try{
       if(id==='receipt'){
-        if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>450000)return J({error:'bad_photo'},400);
+        if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>700000)return J({error:'bad_photo'},400);
         if(key==='workers-ai'){const t1=await visionAI(env,{system:'You read purchase receipts (US stores like Home Depot, Lowe\'s, Walmart) for a contractor. Reply with ONLY a JSON object: {"vendor":string (store name),"date":"YYYY-MM-DD" or "" (purchase date; US format MM/DD/YY or MM/DD/YYYY; ignore return-policy/expiry dates),"total":number (the final TOTAL paid, not subtotal),"description":short summary of the main items bought, max 120 chars,"items":[{"description":string (what was bought, short),"amount":number (the line total in dollars for that item, quantity already multiplied)}] (list EVERY purchased line on the receipt, do not skip any),"tax":number (sales tax, 0 if none)}. No other text.',text:'Extract the receipt data as JSON.',dataUrl:body.data,max:1800});return J(recOut(parseJ(t1)))}
         const t0=await callAI(env,key,{max:1800,system:CO.slice(0,0)+'You read purchase receipts for a contractor. Reply with ONLY a JSON object: {"vendor":string,"date":"YYYY-MM-DD" or "","total":number (final total paid),"description":short summary of what was bought, max 120 chars,"items":[{"description":string (what was bought, short),"amount":number (the line total in dollars for that item, quantity already multiplied)}] (list EVERY purchased line on the receipt, do not skip any),"tax":number (sales tax, 0 if none)}. No other text.',
           messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:body.data.split(',')[1]}},{type:'text',text:'Extract the receipt data.'}]}]});
