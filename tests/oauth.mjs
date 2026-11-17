@@ -49,5 +49,8 @@ r=await su({social:tok,email:'otro@evil.com'});const ses=r.headers.get('set-cook
 const u2=await fetch(s.origin+'/api/admin/users',{headers:{cookie:'lt=t; '+ses.split(';')[0]}});const users=await u2.json();ok(Array.isArray(users)&&users[0].email==='nuevo@gmail.com','el correo viene del token, no del formulario',users);
 let l=await raw('/auth/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'email=nuevo@gmail.com&password=secret123'});ok(l.status===401,'cuenta social no tiene clave adivinable',l.status);
 r=await su({email:'sin@token.co'});ok(r.status===400,'registro normal sin clave rechazado',r.status);
+// CSRF: Origin ajeno rechazado, propio aceptado
+let cs=await raw('/auth/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',origin:'https://evil.example'},body:'email=ana@gmail.com&password=secret123'});ok(cs.status===403,'POST con Origin ajeno -> 403',cs.status);
+cs=await raw('/auth/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'email=ana@gmail.com&password=secret123'});ok(cs.status===302,'POST con mismo Origin -> login ok',cs.status);
 // no configurado
 console.log(`\nPASS ${pass} FAIL ${fail}`);fails.forEach(f=>console.log(' ✗',f));process.exit(fail?1:0)

@@ -133,9 +133,9 @@ const LEGAL_CSS=`*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:
 const legalPage=(title,es,en)=>HT(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} – ${BRAND}</title><style>${LEGAL_CSS}</style></head><body><div class="w"><a class="top" href="/" style="text-decoration:none"><img src="/m/icon.png" alt="">OPERIX</a>${es}<hr>${en}<p class="sm">Última actualización / Last updated: 2026-11-14</p></div></body></html>`);
 const TERMS_PAGE=()=>legalPage('Términos de uso',`<h1>Términos de uso</h1>
 <h2>1. El servicio</h2><p>OPERIX es una herramienta de gestión para negocios de servicios: clientes, trabajos, cotizaciones, pagos y equipo. Está en acceso anticipado y se ofrece sin costo por ahora; podemos introducir planes de pago con aviso previo.</p>
-<h2>2. Tu cuenta</h2><p>Eres responsable de mantener segura tu contraseña y de la actividad de los usuarios que agregues a tu empresa. Debes darnos información verdadera.</p>
+<h2>2. Tu cuenta</h2><p>Puedes entrar con correo y contraseña o con tu cuenta de Google o Microsoft. Eres responsable de mantener segura tu cuenta y de la actividad de los usuarios que agregues a tu empresa. Debes darnos información verdadera.</p>
 <h2>3. Tus datos y tus clientes</h2><p>Los datos que guardas (clientes, cotizaciones, fotos, pagos) son tuyos. Eres responsable de tener permiso para guardarlos y de contactar a tus clientes de forma legal, incluyendo mensajes de texto o WhatsApp.</p>
-<h2>4. Cotizaciones y pagos</h2><p>OPERIX solo facilita crear y enviar cotizaciones y llevar el registro de pagos. El acuerdo de trabajo y el cobro son entre tú y tu cliente. No procesamos pagos ni somos parte de esa relación.</p>
+<h2>4. Cotizaciones y pagos</h2><p>OPERIX facilita crear y enviar cotizaciones y facturas y llevar el registro de pagos. El acuerdo de trabajo y el cobro son entre tú y tu cliente. Si conectas tu cuenta de Stripe, los pagos con tarjeta los procesa Stripe y el dinero va directo a tu cuenta; Stripe cobra sus propias comisiones y se rige por sus términos. OPERIX no retiene tu dinero ni es parte de la relación con tu cliente. Eres responsable de los impuestos, de cualquier comisión por uso de tarjeta que cobres y de cumplir las reglas de tu estado y de las marcas de tarjeta sobre recargos.</p>
 <h2>5. Uso aceptable</h2><p>No uses el servicio para fraude, spam, contenido ilegal ni para intentar acceder a datos de otras empresas.</p>
 <h2>6. Disponibilidad</h2><p>Hacemos nuestro mejor esfuerzo, pero el servicio se ofrece "tal cual", sin garantía de funcionamiento continuo. Te recomendamos exportar tus datos con regularidad.</p>
 <h2>7. Cancelación</h2><p>Puedes dejar de usar el servicio cuando quieras y pedir que eliminemos tu cuenta y tus datos. Podemos suspender cuentas que incumplan estos términos.</p>
@@ -143,7 +143,7 @@ const TERMS_PAGE=()=>legalPage('Términos de uso',`<h1>Términos de uso</h1>
 <p>OPERIX is a management tool for service businesses (clients, jobs, estimates, payments, team). It is in early access and free for now; paid plans may be introduced with notice.</p>
 <p><b>Your account.</b> You are responsible for your password and for the users you add. Provide accurate information.</p>
 <p><b>Your data and clients.</b> The data you store is yours. You are responsible for having permission to store it and for contacting your clients lawfully, including text and WhatsApp messages.</p>
-<p><b>Estimates and payments.</b> OPERIX only helps you create and send estimates and keep payment records. The work agreement and payment are between you and your client; we do not process payments.</p>
+<p><b>Estimates and payments.</b> OPERIX helps you create and send estimates and invoices and keep payment records. The work agreement and payment are between you and your client. If you connect your Stripe account, card payments are processed by Stripe and go directly to your account; Stripe charges its own fees and its own terms apply. OPERIX does not hold your money and is not a party to your client relationship. You are responsible for taxes, for any card-use fee you add, and for following your state's and the card brands' surcharge rules.</p>
 <p><b>Acceptable use.</b> No fraud, spam, illegal content, or attempts to access other companies' data.</p>
 <p><b>Availability.</b> The service is provided "as is" without guarantee of uninterrupted operation. Export your data regularly.</p>
 <p><b>Cancellation.</b> You may stop using the service at any time and ask us to delete your account and data. We may suspend accounts that violate these terms.</p>`);
@@ -151,15 +151,19 @@ const PRIVACY_PAGE=()=>legalPage('Política de privacidad',`<h1>Política de pri
 <h2>Qué guardamos</h2><p>Datos de tu cuenta (nombre, correo, contraseña cifrada), de tu empresa (nombre, logo, dirección, teléfono) y los que tú registras: clientes, trabajos, fotos, cotizaciones, pagos y trabajadores.</p>
 <h2>Para qué lo usamos</h2><p>Solo para prestarte el servicio: mostrar tus datos, generar cotizaciones y PDF, y enviarte avisos. No vendemos tus datos ni los de tus clientes ni los usamos para publicidad.</p>
 <h2>Cotizaciones públicas</h2><p>Cada cotización tiene un enlace privado que solo ve quien lo recibe. Registramos cuándo se abre y la respuesta (aceptar o rechazar, firma escrita, fecha y dirección IP) como constancia.</p>
-<h2>Con quién se comparte</h2><p>Con proveedores necesarios para operar (alojamiento, correo electrónico). Cada empresa solo puede ver sus propios datos.</p>
+<h2>Con quién se comparte</h2><p>Con proveedores necesarios para operar: Cloudflare (alojamiento, base de datos e inteligencia artificial), Stripe (pagos con tarjeta, solo si conectas tu cuenta), Google y Microsoft (solo si inicias sesión con ellos; recibimos tu nombre y correo) y un servicio de correo electrónico para enviar avisos. Si usas el asistente de IA para leer recibos o redactar textos, el contenido que envías (por ejemplo la foto de un recibo) se procesa con un modelo de IA; si pegas tu propia llave de otro proveedor, se envía a ese proveedor. Cada empresa solo puede ver sus propios datos.</p>
 <h2>Seguridad</h2><p>Las contraseñas se guardan cifradas, las sesiones usan cookies protegidas y limitamos los intentos de acceso.</p>
-<h2>Tus derechos</h2><p>Puedes pedir una copia de tus datos o que los eliminemos escribiendo al correo de soporte.</p>`,`<h1>Privacy policy</h1>
+<h2>Pagos</h2><p>No guardamos números de tarjeta: los pagos con tarjeta se hacen en páginas de Stripe. Guardamos solo el monto, la fecha y el estado del pago.</p>
+<h2>Cuánto tiempo</h2><p>Guardamos tus datos mientras tengas cuenta. Al pedir la eliminación los borramos de nuestra base de datos.</p>
+<h2>Tus derechos</h2><p>Puedes exportar tus datos desde la aplicación, pedir una copia o pedir que los eliminemos escribiendo al correo de soporte.</p>`,`<h1>Privacy policy</h1>
 <p><b>What we store.</b> Account data (name, email, hashed password), company data (name, logo, address, phone) and what you enter: clients, jobs, photos, estimates, payments and workers.</p>
 <p><b>How we use it.</b> Only to provide the service. We do not sell your data or your clients' data and do not use it for advertising.</p>
 <p><b>Public estimates.</b> Each estimate has a private link seen only by whoever receives it. We record when it is opened and the response (accept/decline, typed signature, date and IP address) as proof.</p>
-<p><b>Sharing.</b> Only with providers needed to operate (hosting, email). Each company can see only its own data.</p>
+<p><b>Sharing.</b> Only with providers needed to operate: Cloudflare (hosting, database, AI), Stripe (card payments, only if you connect your account), Google and Microsoft (only if you sign in with them; we receive your name and email) and an email service for notices. If you use the AI assistant (for example to read a receipt photo), the content you send is processed by an AI model; if you add your own key from another provider, it is sent to that provider. Each company can see only its own data.</p>
+<p><b>Payments.</b> We do not store card numbers; card payments happen on Stripe pages. We keep only the amount, date and status.</p>
 <p><b>Security.</b> Passwords are hashed, sessions use protected cookies and login attempts are limited.</p>
-<p><b>Your rights.</b> You can request a copy of your data or its deletion by contacting support.</p>`);
+<p><b>Retention.</b> We keep your data while you have an account and delete it from our database when you ask.</p>
+<p><b>Your rights.</b> You can export your data in the app, request a copy, or ask us to delete it by contacting support.</p>`);
 async function doLogin(req,env,u){
   const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase(),pw=String(f.get('password')||'');
   const ip=clientIp(req),W15=9e5;
@@ -828,7 +832,7 @@ async function api(req,env,ctx,u,me){
       if(!direct&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
       const nid=uid();await DB.prepare(`insert into ${t}(id${direct?',company_id':''}${ks.map(k=>','+k).join('')}) values(?${direct?',?':''}${',?'.repeat(ks.length)})`).bind(nid,...(direct?[cid]:[]),...ks.map(k=>body[k])).run();if(t==='jobs'&&jdays)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('jd:'+nid,jdays).run();return J({id:nid});
     }
-    if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return m==='DELETE'?J({ok:1,gone:1}):J({error:'not_found'},404);
+    if((m==='PUT'||m==='DELETE')&&id&&!(await DB.prepare(`select 1 x from ${t} where ${scope}`).bind(id,cid).first()))return m==='DELETE'&&t==='materials'?J({ok:1,gone:1}):J({error:'not_found'},404);
     if(m==='PUT'&&id&&!direct&&body.job_id!==undefined&&!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
     if(m==='PUT'&&id){if(ks.length)await DB.prepare(`update ${t} set ${ks.map(k=>k+'=?').join(',')} where ${scope}`).bind(...ks.map(k=>body[k]),id,cid).run();
       if(t==='jobs'&&body.status!==undefined)await DB.prepare(['terminado','cobrado'].includes(body.status)?'update jobs set done_at=coalesce(done_at,?) where id=? and company_id=?':'update jobs set done_at=null where id=? and company_id=? and ?=?').bind(...(['terminado','cobrado'].includes(body.status)?[addDays(0),id,cid]:[id,cid,1,1])).run();
@@ -1059,6 +1063,7 @@ async function qRespond(req,env,ctx,u,token){
 async function handle(req,env,ctx){
   const u=new URL(req.url),p=u.pathname,m=req.method;let r;
   try{
+    if(m!=='GET'&&m!=='HEAD'&&m!=='OPTIONS'&&p!=='/stripe/webhook'){const og=req.headers.get('origin');if(og&&og!==u.origin)return J({error:'forbidden_origin'},403)}
     if(p==='/m/manifest.webmanifest')return new Response(JSON.stringify({name:BRAND,short_name:BRAND,start_url:'/admin',scope:'/',display:'standalone',background_color:'#0B1220',theme_color:'#0B1220',icons:[{src:'/m/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]}),{headers:{'content-type':'application/manifest+json'}});
     if(p==='/m/icon.png')return new Response(Uint8Array.from(atob(ICON_B64),c=>c.charCodeAt(0)),{headers:{'content-type':'image/png','cache-control':'public,max-age=86400'}});
     // Públicas (cliente final)
