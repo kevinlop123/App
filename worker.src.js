@@ -61,10 +61,10 @@ function cleanCfg(b,cur){const o={...cur};
   return o}
 
 const MSA_TID='9188040d-6c67-4c5b-b112-36a304b66dad';
-const OAUTH={google:{name:'Google',auth:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',iss:['https://accounts.google.com','accounts.google.com'],scope:'openid email profile',id:e=>e.GOOGLE_CLIENT_ID,sec:e=>e.GOOGLE_CLIENT_SECRET},
- microsoft:{name:'Microsoft',auth:'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',token:'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',iss:['https://login.microsoftonline.com/'+MSA_TID+'/v2.0'],scope:'openid email profile',id:e=>e.MS_CLIENT_ID,sec:e=>e.MS_CLIENT_SECRET}};
+const OAUTH={google:{name:'Google',auth:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',iss:['https://accounts.google.com','accounts.google.com'],scope:'openid email profile',id:e=>String(e.GOOGLE_CLIENT_ID||"").trim(),sec:e=>String(e.GOOGLE_CLIENT_SECRET||"").trim()},
+ microsoft:{name:'Microsoft',auth:'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',token:'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',iss:['https://login.microsoftonline.com/'+MSA_TID+'/v2.0'],scope:'openid email profile',id:e=>String(e.MS_CLIENT_ID||"").trim(),sec:e=>String(e.MS_CLIENT_SECRET||"").trim()}};
 const oauthOn=(env,k)=>!!(OAUTH[k]&&OAUTH[k].id(env)&&OAUTH[k].sec(env));
-const socSecret=env=>String(env.GOOGLE_CLIENT_SECRET||env.MS_CLIENT_SECRET||'');
+const socSecret=env=>String(env.GOOGLE_CLIENT_SECRET||env.MS_CLIENT_SECRET||'').trim();
 async function hmacHex(key,msg){const k=await crypto.subtle.importKey('raw',enc.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);return [...new Uint8Array(await crypto.subtle.sign('HMAC',k,enc.encode(msg)))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function socSign(env,o){const b=b64uEnc(enc.encode(JSON.stringify({...o,exp:Date.now()+9e5})));return b+'.'+await hmacHex(socSecret(env),b)}
 async function socRead(env,t){t=String(t||'');const i=t.indexOf('.');if(i<1||!socSecret(env))return null;const b=t.slice(0,i);if(!safeEq(t.slice(i+1),await hmacHex(socSecret(env),b)))return null;try{const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));return o.exp>Date.now()&&o.email?o:null}catch(e){return null}}
