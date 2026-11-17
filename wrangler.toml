@@ -10,3 +10,6 @@ database_id = "d066023b-fa36-464c-b2b4-97c5ebeadb7b"
 
 [ai]
 binding = "AI"
+
+[vars]
+STRIPE_PUBLISHABLE_KEY = "pk_test_51TwjnUGgdx03S0VVPuFKR0Digeo8jVoZz3840l2UbKku4nuH4VmUUR9QVGYiCsJGN2Hs2i0mTyKLaDLbNEY35YYB00AoLjKrzu"
