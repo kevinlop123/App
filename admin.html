@@ -348,6 +348,24 @@ input[type=file]::file-selector-button{margin-right:12px;border:0;border-radius:
 .emp{display:flex;flex-direction:column;gap:4px;align-items:center;padding:28px 12px!important}.emp b{color:#0B1220;font-size:16px}.emp span{max-width:260px}
 .chk{align-items:center;min-height:48px}.cki{width:24px;height:24px;border-radius:50%;border:2px solid #cbd3e3;flex:none;display:grid;place-items:center;background:#fff}.cki.on{background:#16a34a;border-color:#16a34a}.cki.on::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.chk.ok{color:#0B1220}
 </style>
+<style id="ds4">
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{transform:translateY(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes grow{from{transform:scaleY(.12);opacity:.3}to{transform:none;opacity:1}}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+#app.anim>*{animation:rise .42s cubic-bezier(.22,1,.36,1) both}
+#app.anim>*:nth-child(2){animation-delay:.05s}#app.anim>*:nth-child(3){animation-delay:.1s}#app.anim>*:nth-child(4){animation-delay:.15s}#app.anim>*:nth-child(5){animation-delay:.2s}#app.anim>*:nth-child(6){animation-delay:.25s}#app.anim>*:nth-child(7){animation-delay:.3s}#app.anim>*:nth-child(n+8){animation-delay:.34s}
+#app.anim .bars span{transform-origin:bottom;animation:grow .7s cubic-bezier(.22,1,.36,1) .25s both}
+.sheet{animation:fadeIn .22s ease-out}.sheet>div{animation:sheetUp .36s cubic-bezier(.22,1,.36,1)}
+.fab{animation:pop .42s cubic-bezier(.22,1,.36,1) .25s both}
+.toast{animation:drop .3s cubic-bezier(.22,1,.36,1)}
+.btn,.seg button,.jump button,.chips button,.srow,nav button,.kpi{transition:transform .14s ease-out,background-color .2s ease-out,color .2s ease-out,box-shadow .2s ease-out,border-color .2s ease-out}
+.btn:active,.seg button:active,.jump button:active,.chips button:active,.srow:active,nav button:active{transform:scale(.96)}
+.kpi.tap:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
 </head>
 <body>
 <header id="hd"></header>
@@ -954,6 +972,11 @@ if('serviceWorker' in navigator&&'Notification' in window&&Notification.permissi
 
 function vpFix(){const g=(screen.height||0)-innerHeight,st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;document.body.classList.toggle('shortvp',!!st&&g>24&&innerWidth<900)}
 addEventListener('resize',vpFix);addEventListener('orientationchange',vpFix);addEventListener('load',vpFix);vpFix();
+
+// ---- fluid transitions: animate only when the screen changes, not on background refresh ----
+(function(){let lk='';const r0=render;
+ function countUps(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;document.querySelectorAll('#app .hero13 .amt').forEach(el=>{const t=el.textContent,m=t.match(/^\$([\d,]+\.\d\d)$/);if(!m)return;const to=parseFloat(m[1].replace(/,/g,''));if(!to)return;const t0=performance.now(),D=700;(function f(n){const p=Math.min(1,(n-t0)/D),e=1-Math.pow(1-p,4);if(!el.isConnected)return;if(p<1){el.textContent='$'+(to*e).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});requestAnimationFrame(f)}else el.textContent=t})(t0)})}
+ render=function(){const k=tab+'|'+(view?(view.type+(view.id||'')):'');const ch=k!==lk;lk=k;const out=r0.apply(this,arguments);if(ch){const a=document.getElementById('app');if(a){a.classList.remove('anim');void a.offsetWidth;a.classList.add('anim');clearTimeout(window._at);window._at=setTimeout(()=>a.classList.remove('anim'),950);countUps()}}return out}})();
 </script>
 </body>
 </html>

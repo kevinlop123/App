@@ -72,7 +72,13 @@ footer{background:var(--ink);color:#8fa1c2;padding:var(--s6) 0;font-size:14px}fo
 @media(max-width:600px){.hero .cta{flex-direction:column}.hero .cta a,.hero .cta button{width:100%;text-align:center;justify-content:center}.proof{display:grid;grid-template-columns:1fr;gap:var(--s4)}.proof>*{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:var(--s3);border-bottom:1px solid #ffffff14}.proof>*:last-child{border-bottom:0}.proof b{display:inline}}
 @media(max-width:900px){.hero .w,.two,.stage,.groups,.steps{grid-template-columns:1fr}.hero{padding:var(--s8) 0}section{padding:var(--s8) 0}nav a.l{display:none}.rail{padding-left:var(--s7)}.stage .n{left:calc(-1 * var(--s7))}.rail:before,.rail .fill{left:19px}.stage{gap:var(--s5)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-</style></head><body>
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.hero .w>div:first-child>*{animation:rise .7s cubic-bezier(.22,1,.36,1) both}.hero .w>div:first-child>*:nth-child(2){animation-delay:.08s}.hero .w>div:first-child>*:nth-child(3){animation-delay:.16s}.hero .w>div:first-child>*:nth-child(4){animation-delay:.24s}.hero .w>div:first-child>*:nth-child(n+5){animation-delay:.32s}.hero .w>div:last-child{animation:rise .9s cubic-bezier(.22,1,.36,1) .25s both}
+.js .rv{opacity:0;transform:translateY(20px);transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1)}.js .rv.in{opacity:1;transform:none}
+.btn,.cta a,nav a.b{transition:transform .15s ease-out,background-color .2s,box-shadow .2s}.btn:hover,.cta a:hover{transform:translateY(-2px)}.btn:active,.cta a:active{transform:translateY(0) scale(.98)}
+@media(prefers-reduced-motion:reduce){.hero .w>div>*,.hero .w>div{animation:none!important}.js .rv{opacity:1;transform:none;transition:none}}
+
+</style><script>document.documentElement.classList.add('js')</script></head><body>
 <nav><div class="w"><a class="logo" href="/"><img src="/m/icon.png" alt="">OPERIX</a><span class="sp"></span>
 <a class="l" href="#how"><span data-s="Cómo funciona">How it works</span></a><a class="l" href="#features"><span data-s="Qué trae">Features</span></a><a class="l" href="#faq"><span data-s="Preguntas">FAQ</span></a>
 <button class="lang" id="lg" aria-label="Language">ES</button><a class="l" href="/login"><span data-s="Entrar">Log in</span></a><a class="btn" href="/login?t=signup"><span data-s="Empezar gratis">Start free</span></a></div></nav>
@@ -143,4 +149,8 @@ addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches){const g=document.getElementById('go'),h=document.getElementById('hrs');
  const seq=[['🚗 On my way','🚗 Voy en camino','0 h'],['🔧 Started','🔧 Empecé','0 h'],['✅ Finished','✅ Terminé','2 h 10 min']];let i=0;
  setTimeout(()=>{const t=setInterval(()=>{i++;if(i>=seq.length){clearInterval(t);return}g.innerHTML=es?seq[i][1]:seq[i][0];g.dataset.s=seq[i][1];g.dataset.e=seq[i][0];g.classList.toggle('done',i===2);h.textContent=seq[i][2]},1800)},1600)}
+
+(function(){const els=[...document.querySelectorAll('section .w > *, .stage')].filter(e=>!e.closest('.hero'));els.forEach(e=>e.classList.add('rv'));
+ if(!('IntersectionObserver' in window)){els.forEach(e=>e.classList.add('in'));return}
+ const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}}),{threshold:.12,rootMargin:'0px 0px -6% 0px'});els.forEach(e=>io.observe(e));setTimeout(()=>els.forEach(e=>e.classList.add('in')),4000)})();
 </script></body></html>
