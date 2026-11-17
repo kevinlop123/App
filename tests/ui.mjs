@@ -15,6 +15,7 @@ const c=await A('POST','clients',{name:'Lee Lopez',phone:'555-1234',email:'l@x.c
 const w=await A('POST','workers',{name:'Pedro',pay_rate:25,pay_type:'hour'});
 const today=new Date().toISOString().slice(0,10);
 const j=await A('POST','jobs',{client_id:c.id,title:'Cambiar lámpara',status:'estimado',date:today,time:'09:00'});await A('PUT','jobs/'+j.id+'/workers',{ids:[w.id]});
+await A('POST','jobs',{client_id:c.id,title:'Job terminado',status:'terminado'});await A('POST','jobs',{client_id:c.id,title:'Job empezado',status:'proceso'});
 const q=await A('POST','quotes',{job_id:j.id,lang:'en',items:[{description:'Lámpara',qty:1,price:250,detail:'Instalación completa'}]});
 await A('POST','stripe/connect',{});
 const b=await pw.chromium.launch();const errs=[];const results=[];
@@ -31,6 +32,8 @@ for(const vp of [{width:430,height:900,name:'movil'},{width:1280,height:800,name
  step(vp.name+' impuesto en cotización',/Impuesto \(6\.5%\)/.test(ok1)&&/Depósito requerido/.test(ok1));
  await p.screenshot({path:`/tmp/ui_${vp.name}_trabajo.png`,fullPage:true});
  for(const act of ['editquote','additem','aichat','cardfee','newjob']){const ok=await p.evaluate(async act=>{try{if(act==='newjob'){tab='hoy';view=null;render()}const el=document.querySelector(`[data-act=${act}]`);if(!el)return 'NO BTN';el.click();await new Promise(r=>setTimeout(r,600));return 'ok'}catch(e){return 'ERR '+e.message}},act);step(vp.name+' botón '+act,ok==='ok',ok);await p.evaluate(()=>{document.getElementById('sheet')&&(document.getElementById('sheet').innerHTML='')});}
+ {const res=await p.evaluate(async()=>{const out={};tab='trabajos';view=null;render();const n=()=>[...document.querySelectorAll('#app [data-act=job]')].map(e=>e.textContent);for(const f of ['estimado','proceso','terminado','todos']){document.querySelector(`[data-act=filter][data-id=${f}]`).click();await new Promise(r=>setTimeout(r,500));out[f]=n().length+'|'+(document.querySelector('.chips .on')||{}).textContent}return out});
+ step(vp.name+' filtros trabajos',res.estimado.startsWith('1|')&&res.proceso.startsWith('1|')&&res.terminado.startsWith('1|')&&res.todos.startsWith('3|'),JSON.stringify(res))}
  await ctx.close()}
 await b.close();
 let bad=0;results.forEach(([n,ok,x])=>{if(!ok){bad++;console.log(' ✗',n,x)}});console.log(`UI checks ${results.length-bad}/${results.length} ok`);console.log('errores de página:',errs.length?errs:'ninguno');process.exit(0)

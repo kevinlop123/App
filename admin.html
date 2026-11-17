@@ -489,7 +489,7 @@ function render0(){
   $('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
  }
  if(tab==='trabajos'){
-  const l=D.jobs.filter(j=>filter==='todos'||j.status===filter).sort((a,b)=>(b.date||'9').localeCompare(a.date||'9'));
+  const l=D.jobs.filter(j=>filter==='todos'||stSel(j.status)===filter).sort((a,b)=>(b.date||'9').localeCompare(a.date||'9'));
   app.innerHTML=`<div class="chips">${[['todos','Todos'],...ST].map(s=>`<button class="${filter===s[0]?'on':''}" data-act="filter" data-id="${s[0]}">${s[1]}</button>`).join('')}</div>`+(l.map(jobCard).join('')||'<div class="empty">Sin trabajos.</div>');
 
   fab.innerHTML='<button class="btn fab" data-act="newjob">+</button>';
