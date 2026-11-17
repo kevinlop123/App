@@ -1,4 +1,8 @@
-
 # OPERIX
 
-Código fuente: worker.src.js, admin.html, landing.html. Compilar con `python3 build.py` y subir worker.js. Cloudflare despliega solo al hacer push a main.
+App para pequeños negocios de servicios: clientes, trabajos, cotizaciones, facturas, equipo, horas y cobros.
+
+- Documentación: [docs/](docs/README.md)
+- Construir: `python3 build.py` (genera `worker.js`)
+- Desplegar: push a `main`
+- Pruebas: `tests/`
