@@ -1027,6 +1027,10 @@ addEventListener('resize',vpFix);addEventListener('orientationchange',vpFix);add
 (function(){let lk='';const r0=render;
  function countUps(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;document.querySelectorAll('#app .hero13 .amt').forEach(el=>{const t=el.textContent,m=t.match(/^\$([\d,]+\.\d\d)$/);if(!m)return;const to=parseFloat(m[1].replace(/,/g,''));if(!to)return;const t0=performance.now(),D=700;(function f(n){const p=Math.min(1,(n-t0)/D),e=1-Math.pow(1-p,4);if(!el.isConnected)return;if(p<1){el.textContent='$'+(to*e).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});requestAnimationFrame(f)}else el.textContent=t})(t0)})}
  render=function(){const k=tab+'|'+(view?(view.type+(view.id||'')):'');const ch=k!==lk;lk=k;const out=r0.apply(this,arguments);if(ch){const a=document.getElementById('app');if(a){a.classList.remove('anim');void a.offsetWidth;a.classList.add('anim');clearTimeout(window._at);window._at=setTimeout(()=>a.classList.remove('anim'),950);countUps()}}return out}})();
+(function(){const sh=document.getElementById('sheet');if(!sh)return;let dn=null;
+sh.addEventListener('pointerdown',e=>{dn=e.target});
+sh.addEventListener('click',e=>{if(e.target===dn&&e.target.classList&&e.target.classList.contains('sheet'))sh.innerHTML=''});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sh.firstChild&&!document.getElementById('tour'))sh.innerHTML=''})})();
 </script>
 </body>
 </html>
