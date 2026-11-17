@@ -671,7 +671,6 @@ async function api(req,env,ctx,u,me){
       const st=[];
       if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id))}
       if(body.name!==undefined)st.push(DB.prepare('update users set name=? where id=?').bind(String(body.name).trim().slice(0,80),id));
-      if(body.tax!==undefined||body.fee!==undefined||body.dep!==undefined){const cx=await getQx(env,id);await setQx(env,id,{tax:body.tax!==undefined?body.tax:cx.tax,fee:body.fee!==undefined?body.fee:cx.fee,dep:body.dep!==undefined?body.dep:cx.dep})}
       if(st.length)await DB.batch(st);return J({ok:1});
     }
     if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
@@ -967,6 +966,7 @@ DATA (JSON): ${JSON.stringify({clientes_total:cl,cobrado_por_mes:mp,trabajadores
       const ks=['lang','terms','message','valid_until','discount','show_photos'].filter(k=>body[k]!==undefined);
       const st=[];if(ks.length)st.push(DB.prepare(`update quotes set ${ks.map(k=>k+'=?').join(',')} where id=?`).bind(...ks.map(k=>body[k]),id));
       if(body.items)st.push(...quoteItemsStmts(env,id,body.items));
+      if(body.tax!==undefined||body.fee!==undefined||body.dep!==undefined){const cx=await getQx(env,id);await setQx(env,id,{tax:body.tax!==undefined?body.tax:cx.tax,fee:body.fee!==undefined?body.fee:cx.fee,dep:body.dep!==undefined?body.dep:cx.dep})}
       if(st.length)await DB.batch(st);return J({ok:1});
     }
     if(m==='POST'&&sub==='send'){
