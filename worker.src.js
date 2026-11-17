@@ -240,7 +240,7 @@ async function notify(env,ctx,origin,cid,title,body,path,kind){
 }
 
 // ---------- Datos ----------
-const TD={clients:['name','phone','email','address','source','notes','lang','access','equip','prev'],workers:['name','phone','skill','pay_rate','pay_type'],services:['name','price'],jobs:['client_id','title','status','date','time','notes','est_value','est_unit','end_date','close_note']};
+const TD={clients:['name','phone','email','address','source','notes','lang','access','equip','prev'],workers:['name','phone','skill','pay_rate','pay_type'],services:['name','price'],jobs:['client_id','title','status','date','time','notes','est_value','est_unit','end_date','time_end','close_note']};
 const TC={materials:['job_id','description','cost','vendor','bought_at'],payments:['job_id','amount','method','paid_at']};
 async function boot(env,cid,me){
   const q=(s)=>env.DB.prepare(s).bind(cid).all().then(r=>r.results);
@@ -922,10 +922,10 @@ async function api(req,env,ctx,u,me){
     if(ks.length)await DB.prepare(`update companies set ${ks.map(k=>k+'=?').join(',')} where id=?`).bind(...ks.map(k=>String(body[k]).slice(0,k==='logo'?450000:k==='pay_info'?1500:2000)),cid).run();
     return J({ok:1});
   }
-  if(t==='jobs'&&m==='PUT'&&id&&!sub&&role!=='worker'&&(body.date!==undefined||body.time!==undefined||body.end_date!==undefined)){
-    const o=await DB.prepare('select date,time,end_date from jobs where id=? and company_id=?').bind(id,cid).first();
-    if(o){const ch=['date','time','end_date'].filter(k=>body[k]!==undefined&&String(body[k]||'')!==String(o[k]||''));
-      if(ch.length)await DB.prepare('insert into job_events(id,company_id,job_id,type,at,by_name,detail) values(?,?,?,?,?,?,?)').bind(uid(),cid,id,'change',now(),me.name||me.email||'',ch.map(k=>(({date:'fecha',time:'hora',end_date:'hasta'})[k])+': '+(o[k]||'—')+' → '+(body[k]||'—')).join(' · ')).run()}
+  if(t==='jobs'&&m==='PUT'&&id&&!sub&&role!=='worker'&&(body.date!==undefined||body.time!==undefined||body.time_end!==undefined||body.end_date!==undefined)){
+    const o=await DB.prepare('select date,time,time_end,end_date from jobs where id=? and company_id=?').bind(id,cid).first();
+    if(o){const ch=['date','time','time_end','end_date'].filter(k=>body[k]!==undefined&&String(body[k]||'')!==String(o[k]||''));
+      if(ch.length)await DB.prepare('insert into job_events(id,company_id,job_id,type,at,by_name,detail) values(?,?,?,?,?,?,?)').bind(uid(),cid,id,'change',now(),me.name||me.email||'',ch.map(k=>(({date:'fecha',time:'hora',time_end:'hora (fin)',end_date:'hasta'})[k])+': '+(o[k]||'—')+' → '+(body[k]||'—')).join(' · ')).run()}
   }
   if((TD[t]||TC[t])&&!sub){
     if(t==='workers'&&(m==='POST'||m==='PUT')){if(body.pay_rate!==undefined){const v=Number(body.pay_rate);if(body.pay_rate===null||body.pay_rate===''||!isFinite(v)||v<=0){body.pay_rate=null;body.pay_type=null}else if(v>1e6)return J({error:'bad_amount'},400);else{body.pay_rate=v;if(!['job','hour','day'].includes(body.pay_type))return J({error:'bad_pay_type'},400)}}}
