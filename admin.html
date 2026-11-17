@@ -372,6 +372,11 @@ input[type=file]::file-selector-button{margin-right:12px;border:0;border-radius:
 @keyframes cmDot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.cmg,.prp{animation:none}.cmg.ty i{animation:none;opacity:.6}.chm{scroll-behavior:auto}}
 </style>
+<style id="ds6">
+@keyframes shOut{to{opacity:0}}@keyframes shDown{to{transform:translateY(32px);opacity:0}}
+.sheet.out{animation:shOut .2s ease-in forwards;pointer-events:none}
+.sheet.out>div{animation:shDown .2s cubic-bezier(.5,0,.75,0) forwards}
+</style>
 <style id="ds4">
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
@@ -1031,6 +1036,10 @@ addEventListener('resize',vpFix);addEventListener('orientationchange',vpFix);add
 sh.addEventListener('pointerdown',e=>{dn=e.target});
 sh.addEventListener('click',e=>{if(e.target===dn&&e.target.classList&&e.target.classList.contains('sheet'))sh.innerHTML=''});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sh.firstChild&&!document.getElementById('tour'))sh.innerHTML=''})})();
+(function(){const sh=document.getElementById('sheet');if(!sh)return;const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+Object.defineProperty(sh,'innerHTML',{configurable:true,get(){return d.get.call(this)},set(v){const el=this.firstElementChild;
+if(v===''&&el&&el.classList.contains('sheet')&&!matchMedia('(prefers-reduced-motion:reduce)').matches){if(el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>{if(this.firstElementChild===el)d.set.call(this,'')},200);return}
+d.set.call(this,v)}})})();
 </script>
 </body>
 </html>
