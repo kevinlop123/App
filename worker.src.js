@@ -283,6 +283,9 @@ const TD={clients:['name','phone','email','address','source','notes','lang','acc
 const TC={materials:['job_id','description','cost','vendor','bought_at'],payments:['job_id','amount','method','paid_at']};
 // ---------- Ubicación y cierre semanal ----------
 const fhS=h=>{h=+h||0;const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'};
+// Minutes a job occupies in a day: start to end time, or start plus estimated hours. null = can't tell.
+const jobSpan=j=>{if(!j||!j.time)return null;const[h,m]=String(j.time).split(':').map(Number),a=h*60+(m||0);if(j.time_end){const[h2,m2]=String(j.time_end).split(':').map(Number),e=h2*60+(m2||0);if(e>a)return[a,e]}
+  if(j.est_unit==='h'&&+j.est_value>0)return[a,a+j.est_value*60];return null};
 const hav=(a1,o1,a2,o2)=>{const r=x=>x*Math.PI/180,R=6371000,dl=r(a2-a1),dn=r(o2-o1),h=Math.sin(dl/2)**2+Math.cos(r(a1))*Math.cos(r(a2))*Math.sin(dn/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(h)))};
 
 // Where the client's address is: confirmed pin first; otherwise look the address up once (cached) so the check never silently skips.
@@ -1073,7 +1076,11 @@ async function api(req,env,ctx,u,me){
     const mine=new Set((await DB.prepare('select id from workers where company_id=?').bind(cid).all()).results.map(r=>r.id));
     const keep=(body.ids||[]).filter(w=>mine.has(w));
     const had=new Set((await DB.prepare('select worker_id from job_workers where job_id=?').bind(id).all()).results.map(r=>r.worker_id));
-    const job=await DB.prepare('select est_value,est_unit,date,end_date from jobs where id=?').bind(id).first(),autos=[],review=[],today=ldate(Date.now());
+    const job=await DB.prepare('select est_value,est_unit,date,end_date,time,time_end from jobs where id=?').bind(id).first(),autos=[],review=[],today=ldate(Date.now());
+    if(job&&job.date){const mySpan=jobSpan(job),clash=[];
+      for(const wid of keep.filter(x=>!had.has(x))){const oth=(await DB.prepare("select j.title,j.time,j.time_end,j.est_value,j.est_unit,w.name wname from job_workers jw join jobs j on j.id=jw.job_id join workers w on w.id=jw.worker_id where jw.worker_id=? and j.company_id=? and j.id!=? and j.status in ('estimado','agendado','proceso') and j.date is not null and j.date<=? and coalesce(j.end_date,j.date)>=?").bind(wid,cid,id,job.end_date||job.date,job.date).all()).results;
+        for(const o of oth){const b=jobSpan(o);if(mySpan&&b&&mySpan[0]<b[1]&&b[0]<mySpan[1])clash.push({worker:o.wname,job:o.title,from:o.time,to:b?`${String(Math.floor(b[1]/60)).padStart(2,'0')}:${String(Math.round(b[1]%60)).padStart(2,'0')}`:null})}}
+      if(clash.length)return J({error:'busy',busy:clash},409)}
     let jlist=null;if(job&&job.date&&job.date<=today){const dv=(await DB.prepare('select v from settings where k=?').bind('jd:'+id).first())?.v,dw=/^[0-6](,[0-6]){0,6}$/.test(dv||'')?dv.split(',').map(Number):null,end=job.end_date&&job.end_date>=job.date?job.end_date:job.date;jlist=[];for(let d=job.date,i=0;d<=end&&i<400;d=addD(d,1),i++)if(!dw||dw.includes(dowOf(d)))jlist.push(d)}
     for(const wid of keep.filter(x=>!had.has(x))){const wr=await DB.prepare('select name,pay_rate,pay_type from workers where id=? and company_id=?').bind(wid,cid).first();
       if(!wr||!(wr.pay_rate>0))continue;

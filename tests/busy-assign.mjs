@@ -1,0 +1,22 @@
+import {seed} from '/tmp/seed.mjs';
+const {s,A,dstr}=await seed(47989,{empty:true});
+let fail=0;const ok=(n,c,x)=>{console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x));if(!c)fail++};
+const w=await A('POST','workers',{name:'Carlos'}),w2=await A('POST','workers',{name:'Pedro'});
+const c=await A('POST','clients',{name:'C',address:'x'});
+async function mk(t,day,time,end,u,v,st='agendado',endDate){const j=await A('POST','jobs',{title:t,client_id:c.id,est_value:v,est_unit:u});await A('PUT','jobs/'+j.id,{status:st,date:dstr(day),time,time_end:end,end_date:endDate?dstr(endDate):undefined});return j}
+const a=await mk('Mañana larga',0,'07:00','14:00','h',7);
+await A('PUT','jobs/'+a.id+'/workers',{ids:[w.id]});
+const b=await mk('Choca',0,'09:00','11:00','h',2);
+let r=await A('PUT','jobs/'+b.id+'/workers',{ids:[w.id]});
+ok('overlapping hours are refused (409 busy)',r._s===409&&r.error==='busy'&&r.busy[0].job==='Mañana larga'&&r.busy[0].to==='14:00',r);
+ok('nothing was assigned on refusal',!(await s.DB.prepare('select 1 x from job_workers where job_id=?').bind(b.id).first()));
+const c2=await mk('Después de las 2',0,'14:00','16:00','h',2);
+r=await A('PUT','jobs/'+c2.id+'/workers',{ids:[w.id]});ok('starting exactly when the other ends is allowed',r._s===200&&r.ok===1,r);
+const d=await mk('Tarde',0,'15:00','17:00','h',2);r=await A('PUT','jobs/'+d.id+'/workers',{ids:[w2.id]});ok('different person is free',r.ok===1,r);
+const e=await mk('Otro día',1,'08:00','12:00','h',4);r=await A('PUT','jobs/'+e.id+'/workers',{ids:[w.id]});ok('same hours on another day is fine',r.ok===1,r);
+const f=await A('POST','jobs',{title:'Sin hora',client_id:c.id});await A('PUT','jobs/'+f.id,{status:'agendado',date:dstr(0)});r=await A('PUT','jobs/'+f.id+'/workers',{ids:[w.id]});ok('job without a time is not blocked',r.ok===1,r);
+const g=await mk('Multi',0,'08:00','12:00','h',4,'agendado',2);r=await A('PUT','jobs/'+g.id+'/workers',{ids:[w.id]});ok('multi-day job overlapping the first day is refused',r._s===409,r);
+const h=await mk('Estimado por horas',0,'12:00',null,'h',3);r=await A('PUT','jobs/'+h.id+'/workers',{ids:[w.id]});ok('end time derived from estimated hours (12:00+3h hits 14:00 job)',r._s===409,r);
+const done=await mk('Ya terminado',2,'07:00','14:00','h',7,'terminado');await A('PUT','jobs/'+done.id+'/workers',{ids:[w2.id]});
+const i=await mk('Mismo horario que terminado',2,'09:00','11:00','h',2);r=await A('PUT','jobs/'+i.id+'/workers',{ids:[w2.id]});ok('finished jobs do not block',r.ok===1,r);
+console.log(fail?'FAILED '+fail:'ALL OK');process.exit(fail?1:0);
