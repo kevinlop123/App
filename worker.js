@@ -458,6 +458,19 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 .hsec>div{padding:0 10px 10px}
 .hsec:focus-within{outline:0}.hsec>summary:focus-visible{outline:2px solid #2563EB;outline-offset:-2px;border-radius:14px}
 @media(prefers-reduced-motion:reduce){.hsec>summary::after{transition:none}}
+</style><style id="ds12">
+.jtabs button.on{background:#2563EB;color:#fff;border-color:#2563EB}
+.jtabs button em{font-style:normal;font-size:12px;opacity:.85;margin-left:2px}
+.jtabs{justify-content:space-between}.jtabs button{flex:1}
+</style><style id="ds13">
+.acc{background:#fff;border:1px solid #e2e8f0;border-radius:14px;margin:10px 0 0;overflow:hidden}
+.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 14px;font-weight:700;font-size:14.5px;color:#0b1220}
+.acc>summary::-webkit-details-marker{display:none}
+.acc>summary::after{content:'\u203A';color:#64748b;font-size:20px;transition:transform .2s}
+.acc[open]>summary::after{transform:rotate(90deg)}
+.acc>summary:focus-visible{outline:2px solid #2563EB;outline-offset:-2px}
+.acc>.sgrp{margin:0;border-top:1px solid #eef2f7;box-shadow:none;border-radius:0}
+@media(prefers-reduced-motion:reduce){.acc>summary::after{transition:none}}
 </style></head>
 <body>
 <header id="hd"></header>
@@ -676,11 +689,20 @@ function clientMsg(j,kind){const c=cl(j.client_id),es=(c.lang||'en')==='es',firs
  else msg=es?\`Hola \${first}, tenemos un peque\xF1o retraso y llegaremos un poco m\xE1s tarde de lo previsto\${win?' ('+win+')':''}. Disculpe la molestia y gracias por su paciencia. \u2014 \${co}\`:\`Hi \${first}, we're running a little behind and will arrive later than planned\${win?' ('+win+')':''}. Sorry for the inconvenience and thank you for your patience. \u2014 \${co}\`;
  return{c,msg,subject:co+(es?' \u2014 su trabajo':' \u2014 your job')}}
 const PRE=[['07:00|08:00','7:00 \u2013 8:00 AM'],['08:00|09:00','8:00 \u2013 9:00 AM'],['09:00|10:00','9:00 \u2013 10:00 AM'],['10:00|12:00','10:00 AM \u2013 12:00 PM'],['12:00|14:00','12:00 \u2013 2:00 PM'],['14:00|16:00','2:00 \u2013 4:00 PM'],['16:00|18:00','4:00 \u2013 6:00 PM']];
-function jobView(j){const acc=jobAcc(j),c=cl(j.client_id),t=tot(j),due=t-paid(j),ms=mats(j),ps=D.payments.filter(p=>p.job_id===j.id),ws=wk(j),mt=ms.reduce((s,m)=>s+m.cost,0);
+var JT={};
+function jobView(j){const raw=jobViewRaw(j),i=raw.indexOf('<!--TABS-->');if(i<0)return raw;
+ const head=raw.slice(0,i);let rest=raw.slice(i+11),del='';const d=rest.indexOf('<!--DEL-->');if(d>=0){del=rest.slice(d+10);rest=rest.slice(0,d)}
+ const map={'cotizaci':'res','mensajes':'res','agenda':'eq','equipo':'eq','pago al equipo':'eq','fotos':'fo','materiales':'din','pagos':'din','factura':'din'};
+ const parts=rest.split(/(?=<h2>)/),B={res:'',eq:'',fo:'',din:''};
+ parts.forEach(c=>{const m=/^<h2>([^<]*)<\\/h2>/.exec(c);let k='res';if(m){const h=m[1].trim().toLowerCase();k=map[Object.keys(map).find(x=>h.startsWith(x))]||'res'}B[k]+=c});
+ const tabs=[['res','Resumen'],['eq','Equipo'],['din','Dinero'],['fo','Fotos']],cur=JT[j.id]&&B[JT[j.id]]!==undefined?JT[j.id]:'res',np=(PH[j.id]||[]).length,nm=D.payments.filter(x=>x.job_id===j.id).length;
+ const cnt={fo:np,din:nm,eq:wk(j).length};
+ return head+\`<div class="jump jtabs" role="tablist" aria-label="Secciones del trabajo">\${tabs.map(t=>\`<button type="button" role="tab" aria-selected="\${t[0]===cur}" class="\${t[0]===cur?'on':''}" data-act="jtab" data-id="\${t[0]}">\${t[1]}\${cnt[t[0]]?\` <em>\${cnt[t[0]]}</em>\`:''}</button>\`).join('')}</div><div role="tabpanel">\${B[cur]}</div>\`+(cur==='res'?del:'')}
+function jobViewRaw(j){const acc=jobAcc(j),c=cl(j.client_id),t=tot(j),due=t-paid(j),ms=mats(j),ps=D.payments.filter(p=>p.job_id===j.id),ws=wk(j),mt=ms.reduce((s,m)=>s+m.cost,0);
  return \`<div class="card"><div class="row"><div class="t">\${esc(j.title)}</div>\${pill(j.status)}</div><div class="s tap" data-act="client" data-id="\${c.id}" style="cursor:pointer;text-decoration:underline">\${esc(c.name)}</div><div class="s">\${esc(c.address||'')}</div><div class="s">\${jwhen(j)}\${j.notes?' \xB7 '+esc(j.notes):''}</div>
  <div class="seg" role="group" aria-label="Estado del trabajo">\${ST.map(s=>\`<button type="button" data-act="setst" data-id="\${s[0]}" class="\${s[0]===stSel(j.status)?'on':''}" aria-pressed="\${s[0]===stSel(j.status)}">\${s[1]}</button>\`).join('')}</div>
  <div class="btns"><button class="btn sm g" data-act="editjob">Editar trabajo / notas</button></div></div>
- \${ROLE()!=='worker'?\`<div class="sum"><div><small>Total</small><b>\${money(t)}</b></div><div><small>Pagado</small><b>\${money(paid(j))}</b></div><div><small>Falta</small><b class="\${due>0?'red':'grn'}">\${money(Math.max(0,due))}</b></div></div><div class="jump">\${[['cotiz','Cotizaci\xF3n'],['agenda','Agenda'],['equipo','Equipo'],['foto','Fotos'],['material','Materiales'],['pagos','Pagos'],['factura','Factura']].map(x=>\`<button data-act="jump" data-id="\${x[0]}">\${x[1]}</button>\`).join('')}</div>\`:''}\${trkHtml(j)}\${['terminado','cobrado'].includes(j.status)?closeCard(j):''}<h2>Cotizaci\xF3n</h2>\${quoteBlock(j)}
+ \${ROLE()!=='worker'?\`<div class="sum"><div><small>Total</small><b>\${money(t)}</b></div><div><small>Pagado</small><b>\${money(paid(j))}</b></div><div><small>Falta</small><b class="\${due>0?'red':'grn'}">\${money(Math.max(0,due))}</b></div></div></div>\`:''}<!--TABS-->\${trkHtml(j)}\${['terminado','cobrado'].includes(j.status)?closeCard(j):''}<h2>Cotizaci\xF3n</h2>\${quoteBlock(j)}
  \${agendaHtml(j,acc)}
  <h2>Equipo</h2>\${!acc&&!ws.length?'<div class="card hint"><div class="s">\u{1F477} Los trabajadores se asignan despu\xE9s de que el cliente acepte la cotizaci\xF3n.</div></div>':\`<div class="card">\${D.workers.map(w=>\`<label style="display:flex;gap:10px;align-items:center;margin:6px 0;color:#222;font-size:15px"><input type="checkbox" style="width:auto;margin:0" data-act="tw" data-id="\${w.id}" \${ws.includes(w.id)?'checked':''}>\${esc(w.name)} <span class="s">\${esc(w.skill||'')}</span>\${ws.includes(w.id)&&wclash(j,w.id).length?\`<span class="s red">\u26A0 ocupado: \${esc(wclash(j,w.id)[0].title)}</span>\`:''}\${ws.includes(w.id)&&w.phone?\`<a class="btn sm g" style="margin-left:auto" href="sms:\${esc(w.phone)}?&body=\${encodeURIComponent(\`Hola \${w.name}, trabajo: \${j.title}\\nCliente: \${c.name}\\nDirecci\xF3n: \${c.address||''}\\nCu\xE1ndo: \${jwhen(j)}\${j.notes?'\\nNotas: '+j.notes:''}\`)}">Texto</a>\`:''}</label>\`).join('')||'<div class="empty">Agrega trabajadores en la pesta\xF1a Equipo.</div>'}</div>\`}
  \${acc?msgCard(j):''}
@@ -690,7 +712,7 @@ function jobView(j){const acc=jobAcc(j),c=cl(j.client_id),t=tot(j),due=t-paid(j)
  <h2>Pagos</h2><div class="card">\${ps.map(p=>\`<div class="kv"><span>\${esc(p.method)} \xB7 \${fdate(p.paid_at)}</span><span>\${money(p.amount)} <button class="x" data-act="delpay" data-id="\${p.id}">\xD7</button></span></div>\`).join('')||'<div class="empty">Sin pagos.</div>'}
  <div class="kv"><span>Falta por cobrar</span><b class="\${due>0?'red':'grn'}">\${money(due)}</b></div><div class="kv"><span>Ganancia estimada <span class="s">(cotizaci\xF3n \u2212 materiales \u2212 equipo)</span></span><b>\${money(t-mt-wpTot(j))}</b></div><div class="btns"><button class="btn sm" data-act="addpay">+ Registrar pago</button></div></div>
  <h2>Factura</h2><div class="card">\${invHtml(j)}</div>
- <div class="btns" style="margin-top:14px"><button class="btn sm g" style="color:#c62828" data-act="deljob">Eliminar trabajo</button></div>\`}
+ <!--DEL--><div class="btns" style="margin-top:14px"><button class="btn sm g" style="color:#c62828" data-act="deljob">Eliminar trabajo</button></div>\`}
 const nIcon=n=>{const s=(n.title+' '+n.body).toLowerCase();return /entrada|salida|marc/.test(s)?'\u23F1':/pag|cobr|dinero|\\$/.test(s)?'\u{1F4B5}':/acept|aprob/.test(s)?'\u2705':/rechaz/.test(s)?'\u274C':/respond|mensaje|coment/.test(s)?'\u{1F4AC}':/vio|vi\xF3|abri/.test(s)?'\u{1F440}':'\u{1F514}'};
 const nWhen=a=>{const d=new Date(String(a).replace(' ','T')+(/[zZ]|[+-]\\d\\d:?\\d\\d$/.test(a)?'':'Z')),m=Math.round((Date.now()-d)/6e4);return isNaN(m)?'':m<1?'ahora':m<60?'hace '+m+' min':m<1440?'hace '+Math.round(m/60)+' h':d.toLocaleDateString('es-US',{day:'numeric',month:'short'})};
 function notifSheet(){const l=D.notifs||[],un=l.filter(n=>!n.read).length;
@@ -703,8 +725,13 @@ const SUG={"handyman": ["Reparaci\xF3n general (por hora)", "Instalaci\xF3n de T
 const TRADES_UI=[['','Sin elegir'],['handyman','Handyman / Mantenimiento general'],['plomeria','Plomer\xEDa'],['electricidad','Electricidad'],['pintura','Pintura'],['limpieza','Limpieza'],['jardineria','Jardiner\xEDa / Landscaping'],['hvac','A/C y calefacci\xF3n (HVAC)'],['techos','Techos'],['pisos','Pisos y remodelaci\xF3n'],['construccion','Construcci\xF3n'],['otro','Otro tipo de servicio']];
 const CFG=()=>Object.assign({trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0,close_on:1,close_dow:5,geo_radius:300},D.cfg||{});
 const tradeName=k=>(TRADES_UI.find(t=>t[0]===k)||[,''])[1];
+function accIt(html){const t=document.createElement('template');t.innerHTML=html;const out=document.createElement('div');let n=0;const used=new Set();
+ [...t.content.childNodes].forEach(el=>{if(used.has(el))return;if(el.nodeType===1&&el.classList.contains('sh')){const g=el.nextElementSibling;if(g&&g.classList.contains('sgrp')){const k='s'+(n++),d=document.createElement('details');d.className='acc';if(hOpen[k]===undefined?k==='s0':hOpen[k])d.open=true;d.setAttribute('data-k',k);const sm=document.createElement('summary');sm.textContent=el.textContent;d.appendChild(sm);used.add(g);d.appendChild(g);let x=g.nextElementSibling;while(x&&!x.classList.contains('sh')&&!x.classList.contains('btns')&&!x.querySelector('#fs')){const nx=x.nextElementSibling;used.add(x);d.appendChild(x);x=nx}out.appendChild(d)}return}
+  out.appendChild(el)});
+ return out.innerHTML}
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.classList&&d.classList.contains('acc')){hOpen[d.getAttribute('data-k')]=d.open}},true);
 function settingsSheet(){const num=(k,l,sub,v)=>\`<label class="frow"><span>\${l}\${sub?\`<small>\${sub}</small>\`:''}</span><input id="c_\${k}" type="number" inputmode="decimal" step="any" min="0" value="\${+v||''}" placeholder="0"></label>\`;const c=CFG(),yn=[['1','S\xED'],['0','No']],sel=(k,l,o,v,sub)=>\`<label class="frow"><span>\${l}\${sub?\`<small>\${sub}</small>\`:''}</span><select id="c_\${k}">\${o.map(x=>\`<option value="\${esc(x[0])}" \${String(x[0])===String(v)?'selected':''}>\${esc(x[1])}</option>\`).join('')}</select></label>\`;
- sheet(\`<div class="t" style="font-size:18px">\u2699\uFE0F Configuraci\xF3n</div>
+ sheet(accIt(\`<div class="t" style="font-size:18px">\u2699\uFE0F Configuraci\xF3n</div>
  <div class="sh" style="margin-top:12px">Tu negocio</div><div class="sgrp">\${sel('trade','Tipo de trabajo',TRADES_UI,c.trade,'Lo usa el asistente de cotizaciones')}<div class="srow" data-act="svcsug"><span class="ic o">\u2795</span><span class="tx"><b>Agregar servicios t\xEDpicos</b><small>Los m\xE1s comunes de tu oficio</small></span><span class="ch">\u203A</span></div></div>
  <div class="sh">Cotizaciones</div><div class="sgrp">\${sel('quote_valid_days','Vigencia',[[7,'7 d\xEDas'],[15,'15 d\xEDas'],[30,'30 d\xEDas'],[60,'60 d\xEDas'],[90,'90 d\xEDas']],c.quote_valid_days)}\${sel('default_lang','Idioma',[['en','Ingl\xE9s'],['es','Espa\xF1ol']],c.default_lang)}<label class="frow col"><span>Mensaje para el cliente<small>Se pone en cada cotizaci\xF3n nueva</small></span><textarea id="c_quote_message" rows="3" placeholder="Ej: Gracias por considerarnos\u2026">\${esc(c.quote_message||'')}</textarea></label></div>
  <div class="sh">Impuestos y cobros</div><div class="sgrp">\${num('tax_pct','Impuesto de venta (%)','Se suma en cada cotizaci\xF3n nueva. Ej: 6.5',c.tax_pct)}\${num('dep_pct','Dep\xF3sito requerido (%)','Adelanto que pides al aprobar. Ej: 30',c.dep_pct)}\${num('fee_pct','Comisi\xF3n por uso de tarjeta (%)','Es el % que se agrega cuando tocas el bot\xF3n en la cotizaci\xF3n. Si lo dejas vac\xEDo usa 3.',c.fee_pct)}</div>
@@ -712,7 +739,7 @@ function settingsSheet(){const num=(k,l,sub,v)=>\`<label class="frow"><span>\${l
  <div class="sh">Avisos al celular</div><div class="sgrp">\${sel('notif_view','Cliente abre la cotizaci\xF3n',yn,c.notif_view)}\${sel('notif_resp','Acepta, rechaza o paga',yn,c.notif_resp)}\${sel('notif_work','Trabajador marca entrada/salida',yn,c.notif_work)}</div>
  <div class="sh">Avisos autom\xE1ticos al cliente</div><div class="sgrp">\${sel('auto_assign','Equipo y horario asignados',yn,c.auto_assign)}\${sel('auto_enroute','Trabajador sale \u201Cen camino\u201D',yn,c.auto_enroute)}\${sel('auto_arrive','Trabajador marca entrada (lleg\xF3)',yn,c.auto_arrive)}\${sel('auto_email','Enviar por correo',yn,c.auto_email)}\${sel('auto_sms','Enviar por SMS',yn,c.auto_sms)}</div><div class="s hint" style="margin-top:6px">Correo necesita Resend configurado; SMS necesita Twilio. Solo se env\xEDa si el cliente tiene correo o tel\xE9fono.</div>
  <div class="sh">Control de horas</div><div class="sgrp">\${sel('close_on','Cierre semanal autom\xE1tico',yn,c.close_on)}\${sel('close_dow','D\xEDa de cierre',[['1','Lunes'],['2','Martes'],['3','Mi\xE9rcoles'],['4','Jueves'],['5','Viernes'],['6','S\xE1bado'],['0','Domingo']],c.close_dow,'La semana termina ese d\xEDa y el trabajador aprueba sus horas')}\${sel('geo_radius','\xC1rea del trabajo',[['150','150 m'],['300','300 m'],['500','500 m'],['1000','1 km']],c.geo_radius,'Distancia para marcar \u201Cen el sitio\u201D')}</div>
- <div class="btns" style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="fc" style="flex:1">Cerrar</button><button class="btn" id="fs" style="flex:1">Guardar</button></div>\`);
+ <div class="btns" style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="fc" style="flex:1">Cerrar</button><button class="btn" id="fs" style="flex:1">Guardar</button></div>\`));
  $('#fc').onclick=()=>$('#sheet').innerHTML='';
  $('#fs').onclick=()=>{const v={};['trade','quote_valid_days','default_lang','quote_message','default_days','notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms','close_on','close_dow','geo_radius','tax_pct','dep_pct','fee_pct'].forEach(k=>v[k]=$('#c_'+k).value);$('#sheet').innerHTML='';go(()=>api('PUT','cfg',v))}}
 async function stripeSheet(){let st;try{st=await api('GET','stripe/status')}catch(e){return toast('No se pudo consultar Stripe.')}
@@ -1076,6 +1103,7 @@ document.addEventListener('click',e=>{
  else if(a==='tour'){startTour(false);return}
  else if(a==='notifs'){notifSheet();return}
  else if(a==='nopen'){$('#sheet').innerHTML='';if(id&&id.startsWith('week-')){setTimeout(()=>closeSheet(id.slice(5)),0);return}if(id){view={type:'job',id:id.replace('job-','')};goTop()}else return}
+ else if(a==='jtab'){if(view&&view.type==='job'){JT[view.id]=id;render()}return}
  else if(a==='jump'){const h=[...document.querySelectorAll('#app h2')].find(x=>x.textContent.trim().toLowerCase().startsWith(id));if(h)h.scrollIntoView({behavior:'smooth',block:'start'});return}
  else if(a==='newclient')return form('Nuevo cliente',cFields({lang:'en'}),v=>api('POST','clients',v));
  else if(a==='editclient')return form('Editar cliente',cFields(cl(id)),v=>api('PUT','clients/'+id,v));
