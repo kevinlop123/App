@@ -725,6 +725,21 @@ html[data-theme=dark] .chip.warn{background:#2e2208}</style><style id="ds21">.pm
 .pmb{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:#eef2f7;color:#475569;font-size:12.5px;font-weight:600}.pmb.warn{background:#fff7ed;color:#9a3412}.pmb.ok{background:#ecfdf3;color:#15803d}
 html[data-theme=dark] .pm-st button{background:#0f1218;border-color:#232936;color:#8b97a8}html[data-theme=dark] .pm-st button.done{background:#0f2a1a;border-color:#14532d;color:#4ade80}html[data-theme=dark] .pm-st button.on{background:#2563EB;border-color:#2563EB;color:#fff}
 html[data-theme=dark] .pmb{background:#171b24;color:#aab3c2}html[data-theme=dark] .pmb.warn{background:#2e2208;color:#fdba74}html[data-theme=dark] .pmb.ok{background:#0f2a1a;color:#4ade80}html[data-theme=dark] .pm.warn .pm-h{color:#fdba74}
+</style><style id="ds22">
+.card.jc{display:block;padding:14px 16px}
+.jc-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.jc-top .t{font-size:16.5px;font-weight:700;letter-spacing:-.005em;min-width:0;overflow-wrap:anywhere}
+.jc-amt{flex:none;font-size:16px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.jc-sub{margin-top:2px}
+.jc-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.jc-chips .pill{font-size:12px;padding:4px 10px}
+.jc-due{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#fff1e6;color:#c2410c}
+.jc-q{font-size:12px;font-weight:600;color:#64748b}
+.jc-chips .pmb{margin-top:0}
+.card.jc .clash{margin-top:10px}
+.seg button.on{box-shadow:0 1px 4px rgba(11,18,32,.14)}
+.seg[data-s=estimado] button.on{color:#1d4ed8}.seg[data-s=proceso] button.on{color:#b45309}.seg[data-s=terminado] button.on{color:#15803d}
+html[data-theme=dark] .jc-due{background:#2e1a0a;color:#fdba74}html[data-theme=dark] .jc-q{color:#8b97a8}
+html[data-theme=dark] .seg[data-s=estimado] button.on{color:#93c5fd}html[data-theme=dark] .seg[data-s=proceso] button.on{color:#fbbf24}html[data-theme=dark] .seg[data-s=terminado] button.on{color:#4ade80}
 </style></head>
 <body>
 <header id="hd"></header>
@@ -870,8 +885,8 @@ function permitCard(j){if(ROLE()==='worker')return'';
  <div class="s pm-h">\${pmWarn(j)?'\u26A0 Este trabajo ya est\xE1 agendado y el permiso no est\xE1 aprobado. ':''}\${PSH[j.permit]||''}</div>
  \${[['N\xFAmero',j.permit_no],['Oficina',j.permit_agency],['Costo',cost?money(cost):''],['Inspecci\xF3n',j.permit_insp?fdate(j.permit_insp):''],['Notas',j.permit_notes]].filter(x=>x[1]).map(x=>\`<div class="kv"><span>\${x[0]}</span><b style="font-weight:600;text-align:right">\${esc(x[1])}</b></div>\`).join('')}
  <div class="btns"><button class="btn sm g" data-act="permitedit">Datos del permiso</button>\${AI_ON?'<button class="btn sm g" data-act="permitphoto">\u{1F4F7} Leer foto</button>':''}\${cost&&!added?\`<button class="btn sm g" data-act="permitcost">Sumar costo a gastos</button>\`:''}<button class="btn sm g" style="color:#c62828" data-act="permitoff">Ya no requiere</button></div></div>\`}
-function jobCard(j,k){const c=cl(j.client_id),cq=curQ(j),t=tot(j),due=t-paid(j);
- return \`<div class="card tap jc" data-act="job" data-id="\${j.id}"><div class="jc-side">\${pill(j.status)}\${t?\`<div class="jc-amt">\${money(t)}</div>\`:''}\${due>0&&['proceso','terminado'].includes(j.status)?\`<div class="jc-due">debe \${money(due)}</div>\`:''}</div><div class="jc-main"><div class="t">\${esc(j.title)}</div><div class="s">\${esc(c.name)} \xB7 \${jwhen(j)}</div>\${typeof k==='string'&&multi(j)?\`<div class="s"><b>D\xEDa \${dBetween(j.date,k)+1} de \${dBetween(j.date,j.end_date)+1}</b></div>\`:''}\${clash(j).length?\`<div class="clash">\u26A0 Se cruza por horas estimadas con: \${esc(clash(j).map(o=>o.title).join(', '))}</div>\`:''}\${j.permit&&ROLE()!=='worker'?\`<div class="pmb\${pmWarn(j)?' warn':j.permit==='cerrado'?' ok':''}">\u{1F6C2} Permiso: \${pmLbl(j.permit).toLowerCase()}\${pmWarn(j)?' \xB7 sin aprobar':''}</div>\`:''}\${cq&&cq.status!=='draft'?\`<div class="s">\${QS[cq.status]}</div>\`:''}</div></div>\`}
+function jobCard(j,k){const c=cl(j.client_id),cq=curQ(j),t=tot(j),due=t-paid(j),ow=due>0&&['proceso','terminado'].includes(j.status),cs=clash(j);
+ return \`<div class="card tap jc" data-act="job" data-id="\${j.id}" data-st="\${stSel(j.status)}"><div class="jc-top"><div class="t">\${esc(j.title)}</div>\${t?\`<div class="jc-amt">\${money(t)}</div>\`:''}</div><div class="s jc-sub">\${esc(c.name)} \xB7 \${jwhen(j)}</div>\${typeof k==='string'&&multi(j)?\`<div class="s"><b>D\xEDa \${dBetween(j.date,k)+1} de \${dBetween(j.date,j.end_date)+1}</b></div>\`:''}<div class="jc-chips">\${pill(j.status)}\${ow?\`<span class="jc-due">debe \${money(due)}</span>\`:''}\${j.permit&&ROLE()!=='worker'?\`<span class="pmb\${pmWarn(j)?' warn':j.permit==='cerrado'?' ok':''}">\u{1F6C2} Permiso \${pmLbl(j.permit).toLowerCase()}\${pmWarn(j)?' \xB7 sin aprobar':''}</span>\`:''}\${cq&&cq.status!=='draft'?\`<span class="jc-q">\${QS[cq.status]}</span>\`:''}</div>\${cs.length?\`<div class="clash">\u26A0 Se cruza por horas estimadas con: \${esc(cs.map(o=>o.title).join(', '))}</div>\`:''}</div>\`}
 function render0(){
  if(!D)return;
  const hd=$('#hd'),app=$('#app'),fab=$('#fab');fab.innerHTML='';
@@ -994,7 +1009,7 @@ function teamPicker(j,ws,c){
   return \`<label class="tp-row\${on?' on':''}\${blocked?' busy':''}"><input type="checkbox" data-act="tw" data-id="\${w.id}" \${on?'checked':''} \${blocked?'disabled':''} aria-label="\${esc(w.name)}">\${av(w.name,42)}<span class="tp-m"><b>\${esc(w.name)}</b>\${w.skill?\`<small>\${esc(w.skill)}</small>\`:''}<span class="tp-c">\${st}</span></span><span class="tp-ck" aria-hidden="true"></span>\${on&&w.phone?\`<a class="btn sm g tp-t" href="sms:\${esc(w.phone)}?&body=\${encodeURIComponent(\`Hola \${w.name}, trabajo: \${j.title}\\nCliente: \${c.name}\\nDirecci\xF3n: \${c.address||''}\\nCu\xE1ndo: \${jwhen(j)}\${j.notes?'\\nNotas: '+j.notes:''}\`)}">Texto</a>\`:''}</label>\`}).join('')+'</div>'}
 function jobViewRaw(j){const acc=jobAcc(j),c=cl(j.client_id),t=tot(j),due=t-paid(j),ms=mats(j),ps=D.payments.filter(p=>p.job_id===j.id),ws=wk(j),mt=ms.reduce((s,m)=>s+m.cost,0);
  return \`<div class="card"><div class="row"><div class="t">\${esc(j.title)}</div>\${pill(j.status)}</div><div class="s tap" data-act="client" data-id="\${c.id}" style="cursor:pointer;text-decoration:underline">\${esc(c.name)}</div><div class="s">\${esc(c.address||'')}</div><div class="s">\${jwhen(j)}\${j.notes?' \xB7 '+esc(j.notes):''}</div>
- <div class="seg" role="group" aria-label="Estado del trabajo">\${ST.map(s=>\`<button type="button" data-act="setst" data-id="\${s[0]}" class="\${s[0]===stSel(j.status)?'on':''}" aria-pressed="\${s[0]===stSel(j.status)}">\${s[1]}</button>\`).join('')}</div>
+ <div class="seg" data-s="\${stSel(j.status)}" role="group" aria-label="Estado del trabajo">\${ST.map(s=>\`<button type="button" data-act="setst" data-id="\${s[0]}" class="\${s[0]===stSel(j.status)?'on':''}" aria-pressed="\${s[0]===stSel(j.status)}">\${s[1]}</button>\`).join('')}</div>
  <div class="btns"><button class="btn sm g" data-act="editjob">Editar trabajo / notas</button></div></div>
  \${ROLE()!=='worker'?\`<div class="sum"><div><small>Total</small><b>\${money(t)}</b></div><div><small>Pagado</small><b>\${money(paid(j))}</b></div><div><small>Falta</small><b class="\${due>0?'red':'grn'}">\${money(Math.max(0,due))}</b></div></div></div>\`:''}<!--TABS-->\${trkHtml(j)}\${['terminado','cobrado'].includes(j.status)?closeCard(j):''}\${permitCard(j)}<h2>Cotizaci\xF3n</h2>\${quoteBlock(j)}
  \${agendaHtml(j,acc)}
