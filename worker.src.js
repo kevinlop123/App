@@ -1118,6 +1118,14 @@ async function api(req,env,ctx,u,me){
         const t0=await callAI(env,key,{max:1800,system:CO.slice(0,0)+'You read purchase receipts for a contractor. Reply with ONLY a JSON object: {"vendor":string,"date":"YYYY-MM-DD" or "","total":number (final total paid),"description":short summary of what was bought, max 120 chars,"items":[{"description":string (what was bought, short),"amount":number (the line total in dollars for that item, quantity already multiplied)}] (list EVERY purchased line on the receipt, do not skip any),"tax":number (sales tax, 0 if none)}. No other text.',
           messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:body.data.split(',')[1]}},{type:'text',text:'Extract the receipt data.'}]}]});
         return J(recOut(parseJ(t0)))}
+      if(id==='permit'){
+        if(!/^data:image\/jpeg;base64,/.test(body.data||'')||body.data.length>700000)return J({error:'bad_photo'},400);
+        const PS='You read a US building permit document or permit application (city or county building department) for a contractor. Reply with ONLY a JSON object: {"number":string (permit number, "" if none),"agency":string (city/county office that issued it),"cost":number (permit fee in dollars, 0 if not shown),"inspection_date":"YYYY-MM-DD" or "" (next scheduled inspection if any),"status":"por_solicitar"|"enviado"|"aprobado"|"inspeccion"|"cerrado" (aprobado if it is an issued/approved permit card; enviado if it is only an application/receipt of submission; cerrado if final inspection passed; inspeccion if an inspection is pending after work),"notes":short summary of the scope of work and the expiration date if shown, max 160 chars}. No other text.';
+        let t1;
+        if(key==='workers-ai')t1=await visionAI(env,{system:PS,text:'Extract the permit data as JSON.',dataUrl:body.data,max:900});
+        else t1=await callAI(env,key,{max:900,system:PS,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:body.data.split(',')[1]}},{type:'text',text:'Extract the permit data.'}]}]});
+        const r=parseJ(t1)||{},ok=['por_solicitar','enviado','aprobado','inspeccion','cerrado'],dt=/^\d{4}-\d{2}-\d{2}$/;
+        return J({number:String(r.number||'').slice(0,60),agency:String(r.agency||'').slice(0,100),cost:Math.max(0,Math.round((+r.cost||0)*100)/100),inspection_date:dt.test(r.inspection_date||'')?r.inspection_date:'',status:ok.includes(r.status)?r.status:'aprobado',notes:String(r.notes||'').slice(0,200)})}
       if(id==='quote'){
         const q=await DB.prepare('select * from quotes where id=? and company_id=?').bind(body.quote_id,cid).first();if(!q)return J({error:'not_found'},404);if(q.status!=='draft')return J({error:'locked'},409);
         const d=await quoteDataBy(env,'id=?',[q.id]),svc=(await DB.prepare('select name,price from services where company_id=? order by name limit 60').bind(cid).all()).results;
