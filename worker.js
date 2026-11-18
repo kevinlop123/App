@@ -471,7 +471,7 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 .acc>summary:focus-visible{outline:2px solid #2563EB;outline-offset:-2px}
 .acc>.sgrp{margin:0;border-top:1px solid #eef2f7;box-shadow:none;border-radius:0}
 @media(prefers-reduced-motion:reduce){.acc>summary::after{transition:none}}
-</style></head>
+</style><style id="ds14">@media(max-width:899px){body #aib{right:68px!important;top:calc(12px + env(safe-area-inset-top))!important;bottom:auto!important}}</style></head>
 <body>
 <header id="hd"></header>
 <main id="app"><div class="empty">Cargando\u2026</div></main>
