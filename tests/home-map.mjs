@@ -16,6 +16,6 @@ await p.route(/nominatim/,r=>r.fulfill({body:'[]',contentType:'application/json'
 await p.goto(s.origin+'/admin');await p.waitForTimeout(1500);
 for(const th of ['light','dark']){await p.evaluate(t=>localStorage.setItem('opx_theme',t),th);await p.reload();await p.waitForTimeout(2500);
  console.log(th,'card',await p.locator('.hmap').count(),'canvas',await p.locator('#hmap canvas').count(),await p.locator('.hmh').innerText().catch(()=>''));
- await p.locator('.hmap').scrollIntoViewIfNeeded().catch(()=>{});await p.waitForTimeout(500);await p.screenshot({path:'/tmp/hmap-'+th+'.png'});}
+ await p.waitForTimeout(500);await p.screenshot({path:'/tmp/hmap-'+th+'.png',fullPage:false});await p.evaluate(()=>window.scrollTo(0,420));await p.waitForTimeout(300);await p.screenshot({path:'/tmp/hmap2-'+th+'.png'});await p.evaluate(()=>window.scrollTo(0,0));}
 await p.locator('.hmap').click();await p.waitForTimeout(2000);console.log('full map canvas',await p.locator('#bm canvas').count());
 console.log('errs',errs);await b.close();process.exit(0);
