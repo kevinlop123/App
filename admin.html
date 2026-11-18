@@ -694,7 +694,7 @@ function jobView(j){const raw=jobViewRaw(j),i=raw.indexOf('<!--TABS-->');if(i<0)
  return head+`<div class="jump jtabs" role="tablist" aria-label="Secciones del trabajo">${tabs.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===cur}" class="${t[0]===cur?'on':''}" data-act="jtab" data-id="${t[0]}">${t[1]}${cnt[t[0]]?` <em>${cnt[t[0]]}</em>`:''}</button>`).join('')}</div><div role="tabpanel">${B[cur]}</div>`+(cur==='res'?del:'')}
 const AVC=['#2563EB','#7c3aed','#0891b2','#16a34a','#d97706','#db2777','#4f46e5','#0d9488'];
 const avHue=s=>{let h=0;for(const ch of String(s||'?'))h=(h*31+ch.charCodeAt(0))>>>0;return AVC[h%AVC.length]};
-const av=(name,sz)=>`<span class="av2" style="background:${avHue(name)};${sz?`width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.4)}px`:''}" aria-hidden="true">${esc(String(name||'?').trim().charAt(0).toUpperCase())}</span>`;
+const av=()=>''; // avatares desactivados
 function teamPicker(j,ws,c){
  const rows=D.workers.map(w=>{const on=ws.includes(w.id),b=wBusy(j,w.id),blocked=!on&&b.hard.length>0;return{w,on,b,blocked}}).sort((x,y)=>(x.blocked-y.blocked)||(y.on-x.on)||String(x.w.name).localeCompare(y.w.name));
  if(!rows.length)return '<div class="empty">Agrega trabajadores en la pestaña Equipo.</div>';
