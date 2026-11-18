@@ -669,12 +669,15 @@ function clientMail(q,job,client,company,url){
 }
 
 const PAYT={job:'fixed per job',hour:'/h',day:'/day'};
-function autoPay(wr,job){const rate=Number(wr.pay_rate),v=Number(job?.est_value)||0,u=job?.est_unit;
+function autoPay(wr,job,join){const rate=Number(wr.pay_rate),v=Number(job?.est_value)||0,u=job?.est_unit;
   const hrs=!v?0:u==='h'?v:u==='d'?v*8:u==='w'?v*40:v*160,days=!v?1:u==='h'?Math.max(1,Math.ceil(v/8)):u==='d'?v:u==='w'?v*5:v*22;
+  // Worker joins a job already underway: pay only the remaining share, never the whole estimate.
+  let share=1,since='';
+  if(join&&join.list&&join.list.length>1){const left=join.list.filter(d=>d>=join.today).length;if(left<join.list.length){share=left/join.list.length;since=' · desde '+join.today}}
   let amount=0,note='';
-  if(wr.pay_type==='job'){amount=rate;note='Pago fijo'}
-  else if(wr.pay_type==='day'){amount=rate*days;note=`${days} d x $${rate}`}
-  else{if(!hrs)return null;amount=rate*hrs;note=`${hrs} h x $${rate}`}
+  if(wr.pay_type==='job'){if(share<1)return{review:true};amount=rate;note='Pago fijo'}
+  else if(wr.pay_type==='day'){const d=Math.max(0,Math.min(days,Math.round(days*share*2)/2));if(!d)return{review:true};amount=rate*d;note=`${d} d x $${rate}${since}`}
+  else{if(!hrs)return null;const h=Math.round(hrs*share*10)/10;if(!(h>0))return{review:true};amount=rate*h;note=`${h} h x $${rate}${since}`}
   amount=Math.round(amount*100)/100;return amount>0?{amount,note}:null}
 // ---------- Planilla de pago ----------
 async function payrollData(DB,cid,from,to,wid){
@@ -1052,12 +1055,13 @@ async function api(req,env,ctx,u,me){
     const mine=new Set((await DB.prepare('select id from workers where company_id=?').bind(cid).all()).results.map(r=>r.id));
     const keep=(body.ids||[]).filter(w=>mine.has(w));
     const had=new Set((await DB.prepare('select worker_id from job_workers where job_id=?').bind(id).all()).results.map(r=>r.worker_id));
-    const job=await DB.prepare('select est_value,est_unit from jobs where id=?').bind(id).first(),autos=[];
-    for(const wid of keep.filter(x=>!had.has(x))){const wr=await DB.prepare('select pay_rate,pay_type from workers where id=? and company_id=?').bind(wid,cid).first();
+    const job=await DB.prepare('select est_value,est_unit,date,end_date from jobs where id=?').bind(id).first(),autos=[],review=[],today=ldate(Date.now());
+    let jlist=null;if(job&&job.date&&job.date<=today){const dv=(await DB.prepare('select v from settings where k=?').bind('jd:'+id).first())?.v,dw=/^[0-6](,[0-6]){0,6}$/.test(dv||'')?dv.split(',').map(Number):null,end=job.end_date&&job.end_date>=job.date?job.end_date:job.date;jlist=[];for(let d=job.date,i=0;d<=end&&i<400;d=addD(d,1),i++)if(!dw||dw.includes(dowOf(d)))jlist.push(d)}
+    for(const wid of keep.filter(x=>!had.has(x))){const wr=await DB.prepare('select name,pay_rate,pay_type from workers where id=? and company_id=?').bind(wid,cid).first();
       if(!wr||!(wr.pay_rate>0))continue;
       if((await DB.prepare('select 1 x from worker_pay where job_id=? and worker_id=?').bind(id,wid).first()))continue;
-      const ap=autoPay(wr,job);if(ap)autos.push(DB.prepare('insert into worker_pay(id,company_id,job_id,worker_id,amount,note) values(?,?,?,?,?,?)').bind(uid(),cid,id,wid,ap.amount,ap.note))}
-    await DB.batch([...autos,DB.prepare('delete from job_workers where job_id=?').bind(id),...keep.map(w=>DB.prepare('insert into job_workers(job_id,worker_id) values(?,?)').bind(id,w)),...[...mine].filter(w=>!keep.includes(w)).map(w=>DB.prepare('delete from worker_pay where job_id=? and worker_id=? and paid=0 and company_id=?').bind(id,w,cid))]);if(keep.length)ctx.waitUntil(autoMsg(env,cid,id,'assign'));return J({ok:1});
+      const ap=autoPay(wr,job,jlist?{list:jlist,today}:null);if(ap&&ap.review){review.push(wr.name);continue}if(ap)autos.push(DB.prepare('insert into worker_pay(id,company_id,job_id,worker_id,amount,note) values(?,?,?,?,?,?)').bind(uid(),cid,id,wid,ap.amount,ap.note))}
+    await DB.batch([...autos,DB.prepare('delete from job_workers where job_id=?').bind(id),...keep.map(w=>DB.prepare('insert into job_workers(job_id,worker_id) values(?,?)').bind(id,w)),...[...mine].filter(w=>!keep.includes(w)).map(w=>DB.prepare('delete from worker_pay where job_id=? and worker_id=? and paid=0 and company_id=?').bind(id,w,cid))]);if(keep.length)ctx.waitUntil(autoMsg(env,cid,id,'assign'));return J({ok:1,review});
   }
   if(t==='materials'&&sub==='receipt'){
     const mt=await DB.prepare('select m.id,m.job_id from materials m join jobs j on j.id=m.job_id where m.id=? and j.company_id=?').bind(id,cid).first();if(!mt)return J({error:'not_found'},404);
