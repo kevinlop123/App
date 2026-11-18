@@ -680,7 +680,15 @@ html[data-theme=dark] .chp button:hover{background:#171b24}
 html[data-theme=dark] .prp{background:#171b24}
 html[data-theme=dark] .chip.ok{background:#0f2a1a}
 html[data-theme=dark] .chip.bad{background:#2e2208}
-html[data-theme=dark] .chip.warn{background:#2e2208}</style></head>
+html[data-theme=dark] .chip.warn{background:#2e2208}</style><style id="ds21">.pm-st{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-bottom:10px}.pm-st::-webkit-scrollbar{display:none}
+.pm-st button{flex:1 0 auto;border:1.5px solid #e2e8f0;background:#fff;color:#64748b;border-radius:99px;padding:8px 12px;font:inherit;font-size:13px;font-weight:600;min-height:40px;cursor:pointer;white-space:nowrap;transition:background-color .2s,color .2s,border-color .2s}
+.pm-st button.done{background:#ecfdf3;border-color:#bbf7d0;color:#15803d}.pm-st button.on{background:#2563EB;border-color:#2563EB;color:#fff}
+.pm-st button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.pm-h{margin:0 0 6px}.pm.warn{box-shadow:0 0 0 1.5px #f59e0b inset}.pm.warn .pm-h{color:#92400e;font-weight:600}
+.pmb{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:#eef2f7;color:#475569;font-size:12.5px;font-weight:600}.pmb.warn{background:#fff7ed;color:#9a3412}.pmb.ok{background:#ecfdf3;color:#15803d}
+html[data-theme=dark] .pm-st button{background:#0f1218;border-color:#232936;color:#8b97a8}html[data-theme=dark] .pm-st button.done{background:#0f2a1a;border-color:#14532d;color:#4ade80}html[data-theme=dark] .pm-st button.on{background:#2563EB;border-color:#2563EB;color:#fff}
+html[data-theme=dark] .pmb{background:#171b24;color:#aab3c2}html[data-theme=dark] .pmb.warn{background:#2e2208;color:#fdba74}html[data-theme=dark] .pmb.ok{background:#0f2a1a;color:#4ade80}html[data-theme=dark] .pm.warn .pm-h{color:#fdba74}
+</style></head>
 <body>
 <header id="hd"></header>
 <main id="app"><div class="empty">Cargando…</div></main>
@@ -803,8 +811,18 @@ function agendaHtml(){const t=iso(new Date());if(!selDay)selDay=t;
  return calHtml().replace('Toca un día para ver sus trabajos.','<div class="s" style="margin:8px 2px 0"><b style="color:#2563EB">●</b> agendado · <b style="color:#7c3aed">●</b> en proceso · <b style="color:#16a34a">●</b> terminado</div>')+`<div class="row" style="margin:4px 0 8px"><h2 style="margin:14px 2px 0">${capF(selSel(selDay))}${selDay===t?' · hoy':''}</h2><button class="btn sm" style="margin-top:10px" data-act="newjob" data-date="${selDay}">+ Trabajo</button></div>`+(ds.map(row).join('')||'<div class="empty">Nada agendado este día.</div>')}
 var hOpen={};
 function hSec(k,title,list,none,extra){if(!list.length&&!none)return'';return `<details class="hsec" ${hOpen[k]?'open':''} ontoggle="hOpen['${k}']=this.open"><summary><span>${title}</span><b class="${list.length?'on':''}">${list.length}</b>${extra?`<em>${extra}</em>`:''}</summary><div>${list.map(x=>jobCard(x)).join('')||`<div class="empty">${none}</div>`}</div></details>`}
+const PST=[['por_solicitar','Por solicitar'],['enviado','Enviado'],['aprobado','Aprobado'],['inspeccion','Inspección'],['cerrado','Cerrado']],PSH={por_solicitar:'Todavía no lo has pedido. Confirma con el departamento de construcción de tu ciudad quién debe sacarlo.',enviado:'Esperando respuesta del municipio. No empieces la obra hasta que lo aprueben.',aprobado:'Aprobado. Ya puedes trabajar; ten el permiso a la vista en la obra.',inspeccion:'Cuando termines, pide la inspección y espera que la aprueben.',cerrado:'Permiso cerrado con inspección final. Guarda la copia.'},pmLbl=k=>(PST.find(x=>x[0]===k)||[0,''])[1];
+const pmWarn=j=>!!j.permit&&['por_solicitar','enviado'].includes(j.permit)&&['agendado','proceso'].includes(j.status);
+const pmOpen=j=>!!j.permit&&j.permit!=='cerrado'&&['estimado','agendado','proceso','terminado'].includes(j.status);
+function permitCard(j){if(ROLE()==='worker')return'';
+ if(!j.permit)return `<h2>Permiso</h2><div class="card pm"><div class="s">Calentador de agua, electricidad, plomería y obras estructurales suelen requerir permiso. Confírmalo con el departamento de construcción de tu ciudad antes de empezar.</div><div class="btns"><button class="btn sm g" data-act="permiton">Este trabajo requiere permiso</button></div></div>`;
+ const cost=+j.permit_cost||0,added=mats(j).some(m=>/^permiso/i.test(m.description||'')),idx=PST.findIndex(x=>x[0]===j.permit);
+ return `<h2>Permiso</h2><div class="card pm${pmWarn(j)?' warn':''}"><div class="pm-st" role="group" aria-label="Estado del permiso">${PST.map((x,i)=>`<button type="button" data-act="permitst" data-id="${x[0]}" class="${i<idx?'done':''}${i===idx?' on':''}" aria-pressed="${i===idx}">${x[1]}</button>`).join('')}</div>
+ <div class="s pm-h">${pmWarn(j)?'⚠ Este trabajo ya está agendado y el permiso no está aprobado. ':''}${PSH[j.permit]||''}</div>
+ ${[['Número',j.permit_no],['Oficina',j.permit_agency],['Costo',cost?money(cost):''],['Inspección',j.permit_insp?fdate(j.permit_insp):''],['Notas',j.permit_notes]].filter(x=>x[1]).map(x=>`<div class="kv"><span>${x[0]}</span><b style="font-weight:600;text-align:right">${esc(x[1])}</b></div>`).join('')}
+ <div class="btns"><button class="btn sm g" data-act="permitedit">Datos del permiso</button>${cost&&!added?`<button class="btn sm g" data-act="permitcost">Sumar costo a gastos</button>`:''}<button class="btn sm g" style="color:#c62828" data-act="permitoff">Ya no requiere</button></div></div>`}
 function jobCard(j,k){const c=cl(j.client_id),cq=curQ(j),t=tot(j),due=t-paid(j);
- return `<div class="card tap jc" data-act="job" data-id="${j.id}"><div class="jc-side">${pill(j.status)}${t?`<div class="jc-amt">${money(t)}</div>`:''}${due>0&&['proceso','terminado'].includes(j.status)?`<div class="jc-due">debe ${money(due)}</div>`:''}</div><div class="jc-main"><div class="t">${esc(j.title)}</div><div class="s">${esc(c.name)} · ${jwhen(j)}</div>${typeof k==='string'&&multi(j)?`<div class="s"><b>Día ${dBetween(j.date,k)+1} de ${dBetween(j.date,j.end_date)+1}</b></div>`:''}${clash(j).length?`<div class="clash">⚠ Se cruza por horas estimadas con: ${esc(clash(j).map(o=>o.title).join(', '))}</div>`:''}${cq&&cq.status!=='draft'?`<div class="s">${QS[cq.status]}</div>`:''}</div></div>`}
+ return `<div class="card tap jc" data-act="job" data-id="${j.id}"><div class="jc-side">${pill(j.status)}${t?`<div class="jc-amt">${money(t)}</div>`:''}${due>0&&['proceso','terminado'].includes(j.status)?`<div class="jc-due">debe ${money(due)}</div>`:''}</div><div class="jc-main"><div class="t">${esc(j.title)}</div><div class="s">${esc(c.name)} · ${jwhen(j)}</div>${typeof k==='string'&&multi(j)?`<div class="s"><b>Día ${dBetween(j.date,k)+1} de ${dBetween(j.date,j.end_date)+1}</b></div>`:''}${clash(j).length?`<div class="clash">⚠ Se cruza por horas estimadas con: ${esc(clash(j).map(o=>o.title).join(', '))}</div>`:''}${j.permit&&ROLE()!=='worker'?`<div class="pmb${pmWarn(j)?' warn':j.permit==='cerrado'?' ok':''}">🛂 Permiso: ${pmLbl(j.permit).toLowerCase()}${pmWarn(j)?' · sin aprobar':''}</div>`:''}${cq&&cq.status!=='draft'?`<div class="s">${QS[cq.status]}</div>`:''}</div></div>`}
 function render0(){
  if(!D)return;
  const hd=$('#hd'),app=$('#app'),fab=$('#fab');fab.innerHTML='';
@@ -836,7 +854,7 @@ function render0(){
   <h2 style="text-transform:capitalize">${sd.toLocaleDateString('es-US',{weekday:'long',day:'numeric',month:'long'})}${selDay===todayK?' · hoy':''}</h2>
   ${dayJobs.map(j=>jobCard(j,selDay)).join('')||'<div class="empty">Nada agendado este día.</div>'}
   <div class="btns" style="margin-bottom:6px"><button class="btn sm g" data-act="newjob" data-date="${selDay}">+ Agendar en este día</button>${dayJobs.length?`<span class="s" style="align-self:center">${dayJobs.length} trabajo${dayJobs.length>1?'s':''}${dayHrs?' · '+(Math.round(dayHrs*10)/10)+' h estimadas':''}${dayTot?' · '+money(dayTot)+' en cotizaciones':''}</span>`:''}</div>
-  ${hSec('u','Sin fecha',undated,'')}${hSec('w','Cotizaciones esperando respuesta',wait,'Ninguna.')}${hSec('o','Cobros pendientes',owed,'Nadie te debe.',owedT?money(owedT):'')}`;
+  ${ROLE()!=='worker'?hSec('p','Permisos pendientes',D.jobs.filter(pmOpen),''):''}${hSec('u','Sin fecha',undated,'')}${hSec('w','Cotizaciones esperando respuesta',wait,'Ninguna.')}${hSec('o','Cobros pendientes',owed,'Nadie te debe.',owedT?money(owedT):'')}`;
   fab.innerHTML='<button class="btn fab" data-act="newjob">+</button>';
  }
  if(tab==='clientes'){
@@ -929,7 +947,7 @@ function jobViewRaw(j){const acc=jobAcc(j),c=cl(j.client_id),t=tot(j),due=t-paid
  return `<div class="card"><div class="row"><div class="t">${esc(j.title)}</div>${pill(j.status)}</div><div class="s tap" data-act="client" data-id="${c.id}" style="cursor:pointer;text-decoration:underline">${esc(c.name)}</div><div class="s">${esc(c.address||'')}</div><div class="s">${jwhen(j)}${j.notes?' · '+esc(j.notes):''}</div>
  <div class="seg" role="group" aria-label="Estado del trabajo">${ST.map(s=>`<button type="button" data-act="setst" data-id="${s[0]}" class="${s[0]===stSel(j.status)?'on':''}" aria-pressed="${s[0]===stSel(j.status)}">${s[1]}</button>`).join('')}</div>
  <div class="btns"><button class="btn sm g" data-act="editjob">Editar trabajo / notas</button></div></div>
- ${ROLE()!=='worker'?`<div class="sum"><div><small>Total</small><b>${money(t)}</b></div><div><small>Pagado</small><b>${money(paid(j))}</b></div><div><small>Falta</small><b class="${due>0?'red':'grn'}">${money(Math.max(0,due))}</b></div></div></div>`:''}<!--TABS-->${trkHtml(j)}${['terminado','cobrado'].includes(j.status)?closeCard(j):''}<h2>Cotización</h2>${quoteBlock(j)}
+ ${ROLE()!=='worker'?`<div class="sum"><div><small>Total</small><b>${money(t)}</b></div><div><small>Pagado</small><b>${money(paid(j))}</b></div><div><small>Falta</small><b class="${due>0?'red':'grn'}">${money(Math.max(0,due))}</b></div></div></div>`:''}<!--TABS-->${trkHtml(j)}${['terminado','cobrado'].includes(j.status)?closeCard(j):''}${permitCard(j)}<h2>Cotización</h2>${quoteBlock(j)}
  ${agendaHtml(j,acc)}
  <h2>Equipo</h2>${!acc&&!ws.length?'<div class="card hint"><div class="s">👷 Los trabajadores se asignan después de que el cliente acepte la cotización.</div></div>':`<div class="card">${teamPicker(j,ws,c)}</div>`}
  ${acc?msgCard(j):''}
@@ -1373,6 +1391,12 @@ document.addEventListener('click',e=>{
  else if(a==='delworker')return form('¿Eliminar trabajador?',[{k:'x',l:'Toca Eliminar para confirmar'}],()=>api('DELETE','workers/'+id),'Eliminar');
  else if(a==='newjob'){if(!D.clients.length)return form('Primero crea un cliente',cFields({lang:'en'}),v=>api('POST','clients',v));
   return form('Nuevo trabajo',[{k:'title',l:'¿Qué hay que hacer?',req:1},{k:'client_id',l:'Cliente',t:'select',o:clientOpts(),v:id||(view&&view.type==='client'?view.id:'')},...estFields({})],async v=>{const r=await api('POST','jobs',{...packEst(v),...(el.dataset.date?{date:el.dataset.date}:{})});tab='trabajos';view={type:'job',id:r.id}})}
+
+ else if(a==='permiton')return go(()=>api('PUT','jobs/'+j.id,{permit:'por_solicitar'}));
+ else if(a==='permitst')return go(()=>api('PUT','jobs/'+j.id,{permit:id}));
+ else if(a==='permitoff'){if(!confirm('¿Quitar el permiso de este trabajo? Se conservan los datos guardados.'))return;return go(()=>api('PUT','jobs/'+j.id,{permit:''}))}
+ else if(a==='permitedit')return form('Datos del permiso',[{k:'permit_no',l:'Número de permiso',v:j.permit_no},{k:'permit_agency',l:'Oficina (ciudad o condado)',v:j.permit_agency},{k:'permit_cost',l:'Costo del permiso ($)',t:'number',v:j.permit_cost||''},{k:'permit_insp',l:'Fecha de inspección',t:'date',v:j.permit_insp},{k:'permit_notes',l:'Notas (quién lo saca, qué falta)',t:'area',v:j.permit_notes}],v=>api('PUT','jobs/'+j.id,{...v,permit_cost:+v.permit_cost||0}));
+ else if(a==='permitcost')return go(()=>api('POST','materials',{job_id:j.id,description:'Permiso de construcción'+(j.permit_no?' #'+j.permit_no:''),cost:+j.permit_cost||0,vendor:j.permit_agency||'',bought_at:iso(new Date())}));
  else if(a==='editjob')return form('Editar trabajo',[{k:'title',l:'Trabajo',v:j.title,req:1},...estFields(j),{k:'notes',l:'Notas',t:'area',v:j.notes}],v=>api('PUT','jobs/'+j.id,packEst({...v,date:j.date||''})));
  else if(a==='sched'){const cur=j.time&&j.time_end?j.time+'|'+j.time_end:(j.time?'x':'07:00|08:00'),ok=PRE.some(p=>p[0]===cur);
   return form('Agendar trabajo',[{k:'date',l:'Día del trabajo',t:'date',v:j.date||'',req:1},{k:'win',l:'Llegamos entre…',t:'select',o:[...PRE,['x','Otro horario…']],v:ok?cur:'x'},{k:'from',l:'Otro horario: desde',t:'time',v:ok?'':(j.time||'')},{k:'to',l:'Otro horario: hasta',t:'time',v:ok?'':(j.time_end||'')},...(j.date?[]:[{k:'rep',l:'Repetir este trabajo',t:'select',o:[['','No se repite'],['w','Cada semana'],['b','Cada 2 semanas'],['m','Cada mes']]},{k:'reps',l:'Veces en total, si se repite (incluye este)',t:'number',v:'4'}])],async v=>{

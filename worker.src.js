@@ -279,7 +279,7 @@ async function notify(env,ctx,origin,cid,title,body,path,kind){
 }
 
 // ---------- Datos ----------
-const TD={clients:['name','phone','email','address','source','notes','lang','access','equip','prev','lat','lng'],workers:['name','phone','skill','pay_rate','pay_type'],services:['name','price'],jobs:['client_id','title','status','date','time','notes','est_value','est_unit','end_date','time_end','close_note']};
+const TD={clients:['name','phone','email','address','source','notes','lang','access','equip','prev','lat','lng'],workers:['name','phone','skill','pay_rate','pay_type'],services:['name','price'],jobs:['client_id','title','status','date','time','notes','est_value','est_unit','end_date','time_end','close_note','permit','permit_no','permit_agency','permit_cost','permit_insp','permit_notes']};
 const TC={materials:['job_id','description','cost','vendor','bought_at'],payments:['job_id','amount','method','paid_at']};
 // ---------- Ubicación y cierre semanal ----------
 const fhS=h=>{h=+h||0;const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'};
