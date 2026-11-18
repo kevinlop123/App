@@ -796,34 +796,39 @@ html[data-theme=dark] .maplibregl-popup-content{background:#1b212d;color:#e5e9f2
 #bml{gap:8px 14px!important;margin-top:2px}.lg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#566478}.lg i{width:10px;height:10px;border-radius:50%;display:inline-block}html[data-theme=dark] .lg{color:#9aa8bd}</style><style id="ds27">.hmap{position:relative;height:200px;margin:14px 0;border-radius:22px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(11,18,32,.06),0 8px 24px rgba(11,18,32,.07);cursor:pointer;background:#e8edf3;-webkit-tap-highlight-color:transparent}html[data-theme=dark] .hmap{border-color:#2a3242;background:#0f1218}.hmap #hmap{position:absolute;inset:0}.hmap .maplibregl-ctrl-attrib{background:transparent!important;margin:0 6px 6px 0}.hmap .maplibregl-ctrl-attrib.maplibregl-compact{min-height:24px}.hmap .maplibregl-ctrl-attrib-button{width:24px;height:24px;background-color:rgba(255,255,255,.85);border-radius:50%}html[data-theme=dark] .hmap .maplibregl-ctrl-attrib-button{background-color:rgba(27,33,45,.9);filter:invert(.85)}.hmh{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:1px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.92);color:#0B1220;box-shadow:0 4px 14px rgba(11,18,32,.18);pointer-events:none}.hmh b{font-size:14px}.hmh span{font-size:12px;color:#566478}html[data-theme=dark] .hmh{background:rgba(27,33,45,.94);color:#e5e9f2}html[data-theme=dark] .hmh span{color:#9aa8bd}.hmap:active .hmh{transform:scale(.98)}@media(prefers-reduced-motion:no-preference){.hmh{transition:transform .15s ease-out}}</style>
 <style id="ds28">@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap');
 :root{--bg:#F4F1EC;--card:#FFFEFC;--ln:#E7E1D7;--ink:#1F2430;--mut:#6A655D;--soft:#EFEAE2;--sun:#F5C04A;--sun2:#FBE4A6;--sage:#DDE9DD;--sage-ink:#2F5D3A;--hd:'Bricolage Grotesque','Onest',system-ui,sans-serif;--sh1:0 1px 2px rgba(60,40,10,.05),0 8px 22px rgba(60,40,10,.07)}
-html[data-theme=dark]{--bg:#12100E;--card:#1B1815;--ln:#2E2924;--ink:#F2EDE4;--mut:#A39C91;--soft:#221E1A;--sun:#F5C04A;--sun2:#3a2f17;--sage:#1d2b20;--sage-ink:#9bd1a6;--sh1:0 0 0 1px #ffffff0d}
-body{background:var(--bg)}
-header{background:var(--bg)!important;color:var(--ink)!important}
-header .brand b{color:var(--ink);font-family:var(--hd);letter-spacing:.1em}header .brand small{color:var(--mut)}
-header .bell{background:var(--soft);color:var(--ink)}header .bell u{border-color:var(--bg);background:#E5484D}
-header .back{background:var(--soft);color:var(--ink)}header h1{color:var(--ink)!important;font-family:var(--hd);font-weight:700}
-header.hhome{border-radius:0;padding-bottom:6px}
-.hgreet{font-family:var(--hd)!important;font-weight:800!important;font-size:30px!important;line-height:1.08;letter-spacing:-.02em;color:var(--ink)!important;margin:16px 0 14px!important}
-.agenda{background:var(--sun)!important;color:#1F2430!important;border-radius:26px!important;padding:18px 20px!important;box-shadow:0 10px 26px rgba(214,150,20,.28)!important}
-html[data-theme=dark] .agenda{box-shadow:none!important}
-.agenda small{color:#4a3a12!important;opacity:1!important;font-weight:700}
-.agenda b,.agenda b *{color:#1F2430!important;font-family:var(--hd);font-size:24px!important;font-weight:800}
-.agenda em{background:#1F2430!important;color:#F5C04A!important;font-family:var(--hd);min-width:36px!important;height:36px!important;font-size:20px!important}
-.agenda span{background:rgba(31,36,48,.12)!important;color:#1F2430}
-.card,.kpi{background:var(--card)!important;border-color:var(--ln)!important;border-radius:22px!important;box-shadow:var(--sh1)!important}
-h2,.card .t,.nj-t{font-family:var(--hd)}h2{font-weight:700;letter-spacing:-.01em}
-.hmap{border-color:var(--ln);border-radius:26px}
-#nav{background:var(--card)!important;border-top-color:var(--ln)!important}
-.wk>div.on{background:var(--ink)!important;color:var(--bg)!important}
-
-html[data-theme] body{background:var(--bg)!important}html[data-theme] header{background:var(--bg)!important;color:var(--ink)!important}
-html[data-theme] header .brand b{color:var(--ink)!important}html[data-theme] header .brand small{color:var(--mut)!important}
-html[data-theme] header .bell{background:var(--soft)!important;color:var(--ink)!important}html[data-theme] header .bell u{border-color:var(--bg)!important}
-html[data-theme] .card,html[data-theme] .kpi,html[data-theme] .hmap{background-color:var(--card)!important;border-color:var(--ln)!important}
-html[data-theme] .hmap{background-color:#e8edf3!important}html[data-theme=dark] .hmap{background-color:#12100E!important}
-html[data-theme] #nav{background:var(--card)!important;border-top-color:var(--ln)!important}
-html[data-theme] .btn.g,html[data-theme] .chips button,html[data-theme] .sortbtn{background:var(--card);border-color:var(--ln);color:var(--ink)}
-html[data-theme] .wk>div{border-color:var(--ln)}
+html:not([data-theme=dark]) body{background:var(--bg)}
+html:not([data-theme=dark]) header{background:var(--bg)!important;color:var(--ink)!important}
+html:not([data-theme=dark]) header .brand b{color:var(--ink);font-family:var(--hd);letter-spacing:.1em}
+html:not([data-theme=dark]) header .brand small{color:var(--mut)}
+html:not([data-theme=dark]) header .bell{background:var(--soft);color:var(--ink)}
+html:not([data-theme=dark]) header .bell u{border-color:var(--bg);background:#E5484D}
+html:not([data-theme=dark]) header .back{background:var(--soft);color:var(--ink)}
+html:not([data-theme=dark]) header h1{color:var(--ink)!important;font-family:var(--hd);font-weight:700}
+html:not([data-theme=dark]) header.hhome{border-radius:0;padding-bottom:6px}
+html:not([data-theme=dark]) .hgreet{font-family:var(--hd)!important;font-weight:800!important;font-size:30px!important;line-height:1.08;letter-spacing:-.02em;color:var(--ink)!important;margin:16px 0 14px!important}
+html:not([data-theme=dark]) .agenda{background:var(--sun)!important;color:#1F2430!important;border-radius:26px!important;padding:18px 20px!important;box-shadow:0 10px 26px rgba(214,150,20,.28)!important}
+html:not([data-theme=dark]) .agenda small{color:#4a3a12!important;opacity:1!important;font-weight:700}
+html:not([data-theme=dark]) .agenda b,html:not([data-theme=dark]) .agenda b *{color:#1F2430!important;font-family:var(--hd);font-size:24px!important;font-weight:800}
+html:not([data-theme=dark]) .agenda em{background:#1F2430!important;color:#F5C04A!important;font-family:var(--hd);min-width:36px!important;height:36px!important;font-size:20px!important}
+html:not([data-theme=dark]) .agenda span{background:rgba(31,36,48,.12)!important;color:#1F2430}
+html:not([data-theme=dark]) .card,html:not([data-theme=dark]) .kpi{background:var(--card)!important;border-color:var(--ln)!important;border-radius:22px!important;box-shadow:var(--sh1)!important}
+html:not([data-theme=dark]) h2,html:not([data-theme=dark]) .card .t,html:not([data-theme=dark]) .nj-t{font-family:var(--hd)}
+html:not([data-theme=dark]) h2{font-weight:700;letter-spacing:-.01em}
+html:not([data-theme=dark]) .hmap{border-color:var(--ln);border-radius:26px}
+html:not([data-theme=dark]) #nav{background:var(--card)!important;border-top-color:var(--ln)!important}
+html:not([data-theme=dark]) .wk>div.on{background:var(--ink)!important;color:var(--bg)!important}
+html:not([data-theme=dark]) body{background:var(--bg)!important}
+html:not([data-theme=dark]) header{background:var(--bg)!important;color:var(--ink)!important}
+html:not([data-theme=dark]) header .brand b{color:var(--ink)!important}
+html:not([data-theme=dark]) header .brand small{color:var(--mut)!important}
+html:not([data-theme=dark]) header .bell{background:var(--soft)!important;color:var(--ink)!important}
+html:not([data-theme=dark]) header .bell u{border-color:var(--bg)!important}
+html:not([data-theme=dark]) .card,html:not([data-theme=dark]) .kpi,html:not([data-theme=dark]) .hmap{background-color:var(--card)!important;border-color:var(--ln)!important}
+html:not([data-theme=dark]) .hmap{background-color:#e8edf3!important}
+html:not([data-theme=dark]) #nav{background:var(--card)!important;border-top-color:var(--ln)!important}
+html:not([data-theme=dark]) .btn.g,html:not([data-theme=dark]) .chips button,html:not([data-theme=dark]) .sortbtn{background:var(--card);border-color:var(--ln);color:var(--ink)}
+html:not([data-theme=dark]) .wk>div{border-color:var(--ln)}
+html[data-theme=dark] .agenda small{color:#fff!important;opacity:.92}html[data-theme=dark] .agenda em{background:#fff!important;color:#2563EB!important}
 </style>
 </head>
 <body>
