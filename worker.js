@@ -1006,7 +1006,7 @@ const jobAcc=j=>['agendado','proceso','terminado','cobrado'].includes(j.status)|
 function agendaHtml(j,acc){
  if(!acc)return \`<h2>Agenda</h2><div class="card hint"><div class="s">\u{1F4C5} El d\xEDa y la hora de llegada se fijan cuando el cliente acepte la cotizaci\xF3n.</div></div>\`;
  const w=j.time?(j.time_end?'Llegan entre las '+t12(j.time)+' y las '+t12(j.time_end):'Llegan a las '+t12(j.time)):'Sin horario definido';
- return \`<h2>Agenda</h2><div class="card">\${j.date?\`<div class="agd"><b>\${esc(fdate(j.date))}</b><span>\${esc(w)}</span></div>\`:\`<div class="s" style="margin-bottom:10px">Falta ponerse de acuerdo con el cliente. Cuando tengan el d\xEDa, ag\xE9ndalo aqu\xED.</div>\`}<div class="btns"><button class="btn sm" data-act="sched">\${j.date?'Cambiar d\xEDa u horario':'Agendar'}</button>\${j.date?\`<button class="btn sm g" data-act="cmsg" data-id="assign">Avisar al cliente</button>\`:''}</div></div>\`}
+ return \`<h2>Agenda</h2><div class="card">\${j.date?\`<div class="agd"><b>\${esc(fdate(j.date))}</b><span>\${esc(w)}</span></div>\`:\`<div class="s" style="margin-bottom:10px"><b>\u2705 El cliente acept\xF3.</b> Elige el d\xEDa y la hora del trabajo.</div>\`}<div class="btns"><button class="btn sm" data-act="sched">\${j.date?'Cambiar d\xEDa u horario':'Agendar'}</button>\${j.date?\`<button class="btn sm g" data-act="cmsg" data-id="assign">Avisar al cliente</button>\`:''}</div></div>\`}
 const MSGS=[['assign','\u{1F4C5}','Equipo y horario'],['enroute','\u{1F697}','Voy en camino'],['arrived','\u{1F4CD}','Ya llegu\xE9'],['delay','\u23F0','Voy con retraso']];
 function msgBtns(kinds){return \`<div class="mbtns">\${MSGS.filter(m=>kinds.includes(m[0])).map(m=>\`<button class="btn sm g" data-act="cmsg" data-id="\${m[0]}"><span aria-hidden="true">\${m[1]}</span> \${m[2]}</button>\`).join('')}</div>\`}
 function msgCard(j){const c=cl(j.client_id);return \`<h2>Mensajes al cliente</h2><div class="card"><div class="s" style="margin-bottom:10px">Textos listos para \${esc((c.name||'').split(' ')[0]||'tu cliente')}. Los puedes editar antes de enviar.</div>\${msgBtns(['assign','enroute','arrived','delay'])}</div>\`}
@@ -1025,10 +1025,10 @@ const PRE=[['07:00|08:00','7:00 \u2013 8:00 AM'],['08:00|09:00','8:00 \u2013 9:0
 var JT={};
 function jobView(j){const raw=jobViewRaw(j),i=raw.indexOf('<!--TABS-->');if(i<0)return raw;
  const head=raw.slice(0,i);let rest=raw.slice(i+11),del='';const d=rest.indexOf('<!--DEL-->');if(d>=0){del=rest.slice(d+10);rest=rest.slice(0,d)}
- const map={'cotizaci':'res','mensajes':'res','agenda':'eq','equipo':'eq','pago al equipo':'eq','fotos':'fo','materiales':'din','pagos':'din','factura':'din'};
- const parts=rest.split(/(?=<h2>)/),B={res:'',eq:'',fo:'',din:''};
+ const map={'cotizaci':'res','mensajes':'res','agenda':'ag','equipo':'eq','pago al equipo':'eq','fotos':'fo','materiales':'din','pagos':'din','factura':'din'};
+ const parts=rest.split(/(?=<h2>)/),B={res:'',eq:'',fo:'',din:'',ag:''};
  parts.forEach(c=>{const m=/^<h2>([^<]*)<\\/h2>/.exec(c);let k='res';if(m){const h=m[1].trim().toLowerCase();k=map[Object.keys(map).find(x=>h.startsWith(x))]||'res'}B[k]+=c});
- const tabs=[['res','Resumen'],['eq','Equipo'],['din','Dinero'],['fo','Fotos']],cur=JT[j.id]&&B[JT[j.id]]!==undefined?JT[j.id]:'res',np=(PH[j.id]||[]).length,nm=D.payments.filter(x=>x.job_id===j.id).length;
+ B.res=B.ag+B.res;const tabs=[['res','Resumen'],['eq','Equipo'],['din','Dinero'],['fo','Fotos']],cur=JT[j.id]&&B[JT[j.id]]!==undefined?JT[j.id]:'res',np=(PH[j.id]||[]).length,nm=D.payments.filter(x=>x.job_id===j.id).length;
  const cnt={fo:np,din:nm,eq:wk(j).length};
  return head+\`<div class="jump jtabs" role="tablist" aria-label="Secciones del trabajo">\${tabs.map(t=>\`<button type="button" role="tab" aria-selected="\${t[0]===cur}" class="\${t[0]===cur?'on':''}" data-act="jtab" data-id="\${t[0]}">\${t[1]}\${cnt[t[0]]?\` <em>\${cnt[t[0]]}</em>\`:''}</button>\`).join('')}</div><div role="tabpanel">\${B[cur]}</div>\`+(cur==='res'?del:'')}
 const AVC=['#2563EB','#7c3aed','#0891b2','#16a34a','#d97706','#db2777','#4f46e5','#0d9488'];
