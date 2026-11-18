@@ -284,6 +284,20 @@ const TC={materials:['job_id','description','cost','vendor','bought_at'],payment
 // ---------- Ubicación y cierre semanal ----------
 const fhS=h=>{h=+h||0;const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'};
 const hav=(a1,o1,a2,o2)=>{const r=x=>x*Math.PI/180,R=6371000,dl=r(a2-a1),dn=r(o2-o1),h=Math.sin(dl/2)**2+Math.cos(r(a1))*Math.cos(r(a2))*Math.sin(dn/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(h)))};
+
+// Where the client's address is: confirmed pin first; otherwise look the address up once (cached) so the check never silently skips.
+async function clientSpot(env,client){
+  if(!client)return null;
+  if(client.lat!=null&&client.lng!=null)return{lat:+client.lat,lng:+client.lng,approx:false};
+  const addr=String(client.address||'').trim();if(addr.length<6)return null;
+  const key='gc:'+client.id,row=await env.DB.prepare('select v from settings where k=?').bind(key).first();let c=null;
+  try{c=row?JSON.parse(row.v):null}catch(e){}
+  if(c&&(c.lat!=null||Date.now()-(c.t||0)<864e5))return c.lat!=null?{lat:c.lat,lng:c.lng,approx:true}:null;
+  let hit=null;
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q='+encodeURIComponent(addr),{headers:{'user-agent':BRAND+' address check','accept':'application/json'},signal:AbortSignal.timeout(3500)});
+    if(r.ok){const a=await r.json();if(Array.isArray(a)&&a[0]&&isFinite(+a[0].lat)&&isFinite(+a[0].lon))hit={lat:+a[0].lat,lng:+a[0].lon}}}catch(e){}
+  await env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(key,JSON.stringify(hit?{...hit,t:Date.now()}:{t:Date.now()})).run().catch(()=>{});
+  return hit?{...hit,approx:true}:null}
 const TZ='America/New_York',ldate=at=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at)),addD=(ds,n)=>{const d=new Date(ds+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},dowOf=ds=>new Date(ds+'T12:00:00Z').getUTCDay();
 async function ensureCloses(env,cid,cfg){
   try{
@@ -913,13 +927,15 @@ async function api(req,env,ctx,u,me){
     if((ty==='out'||ty==='finish')&&!(last&&last.type==='start')&&!(ty==='finish'&&last&&last.type==='out'))return J({error:'no_entry',msg:'Primero marca tu entrada.'},400);
     let detail='';
     if(ty==='out'||(ty==='finish'&&last&&last.type==='start')){const st=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();if(st){const h=(Date.parse(at)-Date.parse(st.at))/36e5;if(h>=0&&h<48)detail=h.toFixed(2)}}
-    let glat=null,glng=null,gacc=null,gdist=null;const la=Number(body.lat),lo=Number(body.lng);
+    let glat=null,glng=null,gacc=null,gdist=null,gapprox=false;const la=Number(body.lat),lo=Number(body.lng);
     if(body.lat!=null&&body.lng!=null&&isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180){glat=la;glng=lo;gacc=isFinite(+body.acc)?Math.round(Math.abs(+body.acc)):null;
-      const cc=await DB.prepare('select c.lat,c.lng from jobs j join clients c on c.id=j.client_id where j.id=? and j.company_id=?').bind(id,cid).first();if(cc&&cc.lat!=null&&cc.lng!=null)gdist=hav(glat,glng,+cc.lat,+cc.lng)}
+      const cc=await DB.prepare('select c.id,c.lat,c.lng,c.address from jobs j join clients c on c.id=j.client_id where j.id=? and j.company_id=?').bind(id,cid).first();const sp=await clientSpot(env,cc);if(sp){gdist=hav(glat,glng,sp.lat,sp.lng);gapprox=sp.approx}}
     await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail,lat,lng,acc,dist) values(?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,ty,at,nm,detail,glat,glng,gacc,gdist).run();
     if(ty==='start')await DB.prepare("update jobs set status='proceso' where id=? and company_id=? and status in ('estimado','cotizado','agendado')").bind(id,cid).run();
     const jb=await DB.prepare('select title from jobs where id=?').bind(id).first();
-    await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],(jb?.title||'')+(gdist!=null?(gdist<=(await getCfg(env,cid)).geo_radius?' · ✅ en el sitio':' · ⚠️ a '+(gdist>=1000?(gdist/1000).toFixed(1)+' km':gdist+' m')+' del trabajo'):glat!=null?'':' · 📍 sin ubicación'),'job-'+id,'work');
+    const rad=(await getCfg(env,cid)).geo_radius,far=gdist!=null&&gdist>rad+Math.min(gacc||0,150),dtxt=gdist==null?'':gdist>=1000?(gdist/1000).toFixed(1)+' km':gdist+' m',alert=(ty==='start'||ty==='out')&&(far||glat==null),verb=ty==='start'?'entrada':'salida';
+    if(alert)await notify(env,ctx,u.origin,cid,'⚠️ '+nm+' marcó '+verb+(far?' lejos del trabajo ('+dtxt+')':' sin ubicación'),(jb?.title||'')+(far?(gapprox?' · según la dirección del cliente (aproximada)':''):' · no se pudo comprobar dónde estaba'),'job-'+id);
+    else await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],(jb?.title||'')+(gdist!=null?(far?' · ⚠️ a '+dtxt+' del trabajo':' · ✅ en el sitio'):glat!=null?'':' · 📍 sin ubicación'),'job-'+id,'work');
     if(ty==='enroute'||ty==='start')ctx.waitUntil(autoMsg(env,cid,id,ty==='start'?'arrive':'enroute',{worker:nm}));
     return J({ok:1,at,hours:detail})}
   if(t==='closes'&&m==='POST'&&id){
