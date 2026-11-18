@@ -741,8 +741,9 @@ html[data-theme=dark] .tp-row.on .tp-ck::after{border-color:#232936!important}
 html[data-theme=dark] .empty{border-color:#232936!important}
 html[data-theme=dark] .mini>div+div{border-left:1px solid #232936!important}
 html[data-theme=dark] .pm-st button{border-color:#232936!important}
-html[data-theme=dark] .hint{color:#8b97a8!important}html[data-theme=dark] .hint .s,html[data-theme=dark] .s.hint{color:#8b97a8!important}</style><style id="ds24">.sortbar{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:13px;font-weight:700;color:#64748b}.sortbar span{flex:none}.sortbar select{flex:1;min-width:0;min-height:44px;border-radius:12px;font-weight:600}
-input#q+.sortbar{margin-top:10px}.chips+.sortbar{margin-top:2px}</style></head>
+html[data-theme=dark] .hint{color:#8b97a8!important}html[data-theme=dark] .hint .s,html[data-theme=dark] .s.hint{color:#8b97a8!important}</style><style id="ds24">.sortrow{display:flex;justify-content:flex-end;margin:0 0 10px}.sortbtn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px 0 12px;border-radius:999px;border:1px solid #dbe3ef;background:#fff;color:#334155;font:600 13px/1 inherit;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s,background-color .15s}.sortbtn:active{transform:scale(.96)}.sortbtn svg{flex:none;color:#2563EB}
+.sortopt{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:0 14px;margin:0 0 6px;border-radius:14px;border:1px solid #e2e8f0;background:#fff;color:#0B1220;font:600 15px/1 inherit;font-family:inherit;text-align:left;cursor:pointer}.sortopt.on{border-color:#2563EB;background:#eff4ff;color:#1d4ed8}
+html[data-theme=dark] .sortbtn{background:#161b26!important;border-color:#2a3242!important;color:#cbd5e1!important}html[data-theme=dark] .sortbtn svg{color:#6ea0ff}html[data-theme=dark] .sortopt{background:#161b26!important;border-color:#2a3242!important;color:#e5e9f2!important}html[data-theme=dark] .sortopt.on{background:#14264d!important;border-color:#3b73f0!important;color:#9db9ff!important}</style></head>
 <body>
 <header id="hd"></header>
 <main id="app"><div class="empty">Cargando…</div></main>
@@ -890,7 +891,8 @@ function permitCard(j){if(ROLE()==='worker')return'';
 const SORTS={clientes:[['nuevo','Más nuevos primero'],['viejo','Más antiguos primero'],['az','Nombre A → Z'],['za','Nombre Z → A'],['trab','Más trabajos'],['debe','Quien más debe']],trabajos:[['fecha','Fecha: recientes primero'],['prox','Fecha: próximos primero'],['nuevo','Creados: más nuevos'],['viejo','Creados: más antiguos'],['mayor','Monto: mayor a menor'],['menor','Monto: menor a mayor'],['debe','Lo que más deben'],['az','Nombre A → Z']],equipo:[['az','Nombre A → Z'],['nuevo','Más nuevos primero'],['viejo','Más antiguos primero'],['activos','Más trabajos activos'],['pagar','Más por pagar']]};
 const SORT=(()=>{try{return JSON.parse(localStorage.getItem('opx_sort')||'{}')}catch(e){return{}}})();
 const sortKey=t=>SORTS[t].some(o=>o[0]===SORT[t])?SORT[t]:SORTS[t][0][0];
-const sortBar=t=>`<label class="sortbar"><span>Ordenar</span><select data-sort="${t}" aria-label="Ordenar la lista">${SORTS[t].map(o=>`<option value="${o[0]}"${sortKey(t)===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></label>`;
+const sortBar=t=>{const o=SORTS[t].find(x=>x[0]===sortKey(t));return `<div class="sortrow"><button class="sortbtn" data-act="sortmenu" data-id="${t}" aria-label="Ordenar la lista: ${esc(o[1])}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span>${esc(o[1].replace(/^(Fecha|Creados|Monto): /,''))}</span></button></div>`};
+function sortSheet(t){sheet(`<div class="t" style="font-size:17px;margin-bottom:6px">Ordenar por</div>${SORTS[t].map(o=>`<button class="sortopt${sortKey(t)===o[0]?' on':''}" data-act="sortset" data-id="${t}|${o[0]}"><span>${o[1]}</span>${sortKey(t)===o[0]?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':''}</button>`).join('')}`)}
 const cS=(a,b)=>String(a||'').localeCompare(String(b||''),'es',{sensitivity:'base'}),cD=(a,b)=>String(a||'').localeCompare(String(b||''));
 const cOwed=id=>D.jobs.filter(j=>j.client_id===id&&['proceso','terminado'].includes(j.status)).reduce((t,j)=>t+Math.max(0,tot(j)-paid(j)),0);
 function sortClients(l){const k=sortKey('clientes'),n=c=>D.jobs.filter(j=>j.client_id===c.id).length;const f={nuevo:(a,b)=>cD(b.created_at,a.created_at),viejo:(a,b)=>cD(a.created_at,b.created_at),az:(a,b)=>cS(a.name,b.name),za:(a,b)=>cS(b.name,a.name),trab:(a,b)=>n(b)-n(a),debe:(a,b)=>cOwed(b.id)-cOwed(a.id)}[k];return l.slice().sort((a,b)=>f(a,b)||cS(a.name,b.name))}
@@ -1403,6 +1405,8 @@ document.addEventListener('click',e=>{
  else if(a==='jobpath'&&String(id).startsWith('week-')){closeSheet(id.slice(5));return}
  else if(a==='jobpath'){view={type:'job',id:id.replace('job-','')};goTop()}
  else if(a==='client'){view={type:'client',id};goTop()}
+ else if(a==='sortmenu'){sortSheet(id);return}
+ else if(a==='sortset'){const[t,k]=id.split('|');SORT[t]=k;try{localStorage.setItem('opx_sort',JSON.stringify(SORT))}catch(_){}$('#sheet').innerHTML=''}
  else if(a==='filter'){filter=id}
  else if(a==='settings')return settingsSheet();
  else if(a==='exportsheet'){sheet(`<div class="t" style="font-size:18px">📊 Reporte en Excel</div><div class="s" style="margin:6px 0 12px">Un solo archivo con todo: cuánto vale cada trabajo, lo cobrado, lo que te deben, materiales y ganancia. Listo para tu contador.</div><div class="sgrp">${SR('xlsx','📗','g','Descargar reporte completo','5 hojas: Resumen, Trabajos, Pagos, Materiales, Clientes')}</div><div class="sh" style="margin-top:14px">Solo una lista (CSV)</div><div class="sgrp">${SR('csvx','👥','b','Clientes','','clients')}${SR('csvx','🛠️','o','Trabajos','','jobs')}${SR('csvx','💵','g','Pagos','','payments')}${SR('csvx','🧱','s','Materiales','','materials')}</div><div class="btns"><button class="btn g" id="cl">Cerrar</button></div>`);$('#cl').onclick=()=>$('#sheet').innerHTML='';return}
@@ -1529,7 +1533,7 @@ document.addEventListener('click',e=>{
  else if(a==='deljob')return form('¿Eliminar este trabajo y su cotización?',[{k:'x',l:'Toca Eliminar para confirmar'}],async()=>{await api('DELETE','jobs/'+j.id);view=null},'Eliminar');
  else return;
  render()});
-document.addEventListener('change',e=>{const so=e.target.closest&&e.target.closest('[data-sort]');if(so){SORT[so.dataset.sort]=so.value;try{localStorage.setItem('opx_sort',JSON.stringify(SORT))}catch(_){}render();return}
+document.addEventListener('change',e=>{
  const el=e.target,j=view&&view.type==='job'?jb(view.id):null;if(!j)return;
  if(el.dataset.act==='setstatus'){const ns=el.value,was=j.status;go(()=>api('PUT','jobs/'+j.id,{status:ns})).then(()=>{if(ns==='terminado'&&was!=='terminado'&&was!=='cobrado')showClose(j.id)})}
  if(el.dataset.act==='tw'){const s=new Set(wk(j));s.has(el.dataset.id)?s.delete(el.dataset.id):s.add(el.dataset.id);go(async()=>{let r;try{r=await api('PUT','jobs/'+j.id+'/workers',{ids:[...s]})}catch(e){if(e.message==='busy'){const b=(e.data&&e.data.busy||[])[0]||{};toast((b.worker||'Esa persona')+' ya está en «'+(b.job||'otro trabajo')+'»'+(b.to?' hasta las '+t12(b.to):'')+'. Elige otra hora o a otra persona.');return}throw e}if(r&&r.review&&r.review.length)setTimeout(()=>toast('Revisa el pago de '+r.review.join(', ')+': entró con el trabajo ya empezado y no se calculó solo.'),600)})}});
