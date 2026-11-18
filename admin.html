@@ -440,7 +440,7 @@ body header{padding-left:calc(32px + var(--gut))!important;padding-right:calc(32
 body main{max-width:none!important;margin-left:calc(232px + var(--gut))!important;margin-right:var(--gut)!important}
 body #app{max-width:1116px!important}
 body #aib{right:calc(var(--gut) + 32px + 42px + 12px)!important;top:17px!important;bottom:auto!important}
-body .fab{right:calc(var(--gut) + 32px)!important}}</style></head>
+body .fab{right:calc(var(--gut) + 32px)!important}}</style><style id="ds15">.wtasks{margin:6px 0 0;padding-left:18px;color:#0b1220;font-size:15px;line-height:1.45}.wtasks li{margin:4px 0}.wtasks li em{font-style:normal;color:#64748b}.wtasks li small{display:block;color:#64748b;font-size:13px}</style></head>
 <body>
 <header id="hd"></header>
 <main id="app"><div class="empty">Cargando…</div></main>
@@ -772,11 +772,19 @@ const wDone=j=>['terminado','cobrado'].includes(j.status);
 function wSteps(j){const k=['estimado','cotizado','agendado'].includes(j.status)?0:j.status==='proceso'?1:2,L=['Propuesta','Empezado','Terminado'];return `<div class="wst">${L.map((l,i)=>`<div class="${i<k?'dn':i===k?(k===2?'dn':'cu'):''}"><i>${i<k||(i===k&&k===2)?'✓':i+1}</i><span>${l}</span></div>`).join('')}</div>`}
 function wClock(j){const ev=evOf(j.id).filter(e=>['start','out','finish'].includes(e.type)&&(e.worker_id||null)===((D.me&&D.me.worker_id)||null)),l=ev[ev.length-1];if(l&&l.type==='start'){const t=new Date(l.at.endsWith('Z')?l.at:l.at+'Z');return `<div class="wclk on"><i></i><div><b>En el trabajo</b><span>Entrada a las ${t.toLocaleTimeString('es-US',{hour:'numeric',minute:'2-digit'})} · <u id="wtm" data-t="${t.getTime()}">${fh((Date.now()-t)/36e5)}</u></span></div></div>`}return ''}
 function wBtn(j){const st=trkState(j),h=hrsOf(j.id);if(wDone(j))return `<div class="wfin">✅ Trabajo cerrado por el dueño${h?' · '+fh(h)+' registradas':''}</div>`;const nx=TRK_NEXT[st]||TRK_NEXT[''];return wClock(j)+(st===''||st==='out'?`<button class="btn ghost" data-act="track" data-id="${j.id}" data-type="enroute" style="margin-bottom:8px">🚗 Voy en camino</button>`:'')+`<button class="btn wgo ${nx[0]}" data-act="track" data-id="${j.id}" data-type="${nx[0]}">${nx[1]}</button>`+(h&&st!=='start'?`<div class="wtot">Llevas ${fh(h)} en este trabajo</div>`:'')}
+function wDetail(j,c){const tk=j.tasks||[],tm=j.team||[],sp=[];
+ if(tk.length)sp.push(`<div class="wb-note"><b>🛠 Lo que vas a hacer</b><ul class="wtasks">${tk.map(t=>`<li>${esc(t.d)}${+t.n>1?` <em>× ${+t.n}</em>`:''}${t.x?`<small>${esc(t.x)}</small>`:''}</li>`).join('')}</ul></div>`);
+ if(j.est_value&&j.est_unit&&!multi(j))sp.push(`<div class="wb-note"><b>⏱ Tiempo estimado</b>${+j.est_value} ${({h:'hora',d:'día',w:'semana',m:'mes'}[j.est_unit]||'')}${+j.est_value>1?(j.est_unit==='m'?'es':'s'):''}</div>`);
+ if(multi(j))sp.push(`<div class="wb-note"><b>📆 Trabajo de varios días</b>${jwhen(j)}</div>`);
+ if(tm.length)sp.push(`<div class="wb-note"><b>👷 Vas con</b>${esc(tm.join(', '))}</div>`);
+ if(c.equip)sp.push(`<div class="wb-note"><b>🔧 Equipos de la casa</b>${esc(c.equip)}</div>`);
+ return sp.join('')}
 function wBig(j,full){const c=cl(j.client_id),addr=c.address||'',eta=etaTxt(j);
  return `<div class="wbig"><div class="wb-top"><span class="wb-time">${j.time?t12(j.time)+(j.time_end?' – '+t12(j.time_end):''):'Sin hora'}</span>${eta?`<span class="wb-eta">${eta}</span>`:''}</div>
  <div class="wb-title">${esc(j.title)}</div><div class="wb-client">${esc(c.name||'')}${c.phone?` · <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`:''}</div>
  ${addr?`<a class="wb-addr" href="${esc(mapUrl(addr))}" target="_blank" rel="noopener"><i>${NI.pin}</i><span>${esc(addr)}</span><b>›</b></a><div class="wb-act"><a class="btn" href="${esc(mapUrl(addr))}" target="_blank" rel="noopener">🧭 Cómo llegar</a>${isApple?`<a class="btn g" href="${esc(gmapUrl(addr))}" target="_blank" rel="noopener">Google Maps</a>`:''}${c.phone?`<a class="btn g" href="tel:${esc(c.phone)}">📞 Llamar</a>`:''}</div>`:`<div class="wb-note">Este cliente no tiene dirección guardada.</div>${c.phone?`<div class="wb-act"><a class="btn g" href="tel:${esc(c.phone)}">📞 Llamar</a></div>`:''}`}
  ${c.access?`<div class="wb-note"><b>🔑 Cómo entrar</b>${esc(c.access)}</div>`:''}${j.notes?`<div class="wb-note"><b>📝 Notas del trabajo</b>${esc(j.notes)}</div>`:''}
+ ${full?wDetail(j,c):''}
  ${wSteps(j)}${wBtn(j)}${full?'':`<button class="wmore" data-act="job" data-id="${j.id}">Ver detalles y fotos ›</button>`}</div>`}
 function wRow(j){const c=cl(j.client_id);return `<div class="wrow tap" data-act="job" data-id="${j.id}"><div class="wr-t"><b>${j.time?t12(j.time)+(j.time_end?' – '+t12(j.time_end):''):'—'}</b><small>${j.date&&j.date!==iso(new Date())?new Date(j.date+'T12:00').toLocaleDateString('es-US',{day:'numeric',month:'short'}):''}</small></div><div class="wr-m"><b>${esc(j.title)}</b><span>${esc(c.name||'')}${c.address?' · '+esc(c.address):''}</span></div>${wDone(j)?'<em class="ok">✓</em>':'<em>›</em>'}</div>`}
 const wMine=()=>D.jobs.filter(j=>['estimado','cotizado','agendado','proceso','terminado'].includes(j.status));

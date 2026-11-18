@@ -255,7 +255,7 @@ async function vapid(env){
   return JSON.parse((await env.DB.prepare("select v from settings where k='vapid'").first()).v);
 }
 async function pushAll(env,cid){
-  const subs=(await env.DB.prepare('select * from push_subs where company_id=?').bind(cid).all()).results;if(!subs.length)return;
+  const subs=(await env.DB.prepare("select ps.* from push_subs ps where ps.company_id=? and not exists(select 1 from users u where u.company_id=ps.company_id and lower(u.email)=lower(ps.email) and u.role='worker')").bind(cid).all()).results;if(!subs.length)return;
   const v=await vapid(env);
   const key=await crypto.subtle.importKey('jwk',v.priv,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
   const e64=o=>b64uEnc(enc.encode(JSON.stringify(o)));
@@ -271,7 +271,7 @@ async function pushAll(env,cid){
 async function notify(env,ctx,origin,cid,title,body,path,kind){
   if(kind){const cf=await getCfg(env,cid);if(cf['notif_'+kind]===0)return}
   await env.DB.prepare('insert into notifications(id,company_id,title,body,path,at) values(?,?,?,?,?,?)').bind(uid(),cid,title,body,path,now()).run();
-  const to=(await env.DB.prepare('select email from users where company_id=?').bind(cid).all()).results.map(r=>r.email);
+  const to=(await env.DB.prepare("select email from users where company_id=? and coalesce(role,'owner')!='worker'").bind(cid).all()).results.map(r=>r.email);
   ctx.waitUntil(Promise.all([
     to.length?mail(env,to,title,`<p style="font:16px system-ui">${esc(body)}</p><p><a href="${origin}/admin#${path}">Abrir en ${BRAND}</a></p>`):0,
     pushAll(env,cid)
@@ -331,7 +331,9 @@ async function boot(env,cid,me){
   const role=me.role||'owner',tourSeen=!!(await env.DB.prepare('select 1 x from settings where k=?').bind('tour:'+me.id).first()),meo={email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:tourSeen};
   if(role==='worker'){
     const myJw=jw.filter(x=>x.worker_id===me.worker_id),ids=new Set(myJw.map(x=>x.job_id)),mj=jobs.filter(j=>ids.has(j.id)),cids=new Set(mj.map(j=>j.client_id)),c0=company[0]||{};
-    return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:mj,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),closes:closes.filter(x=>x.worker_id===me.worker_id),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
+    const wname=Object.fromEntries(workers.map(x=>[x.id,x.name])),rank={accepted:0,viewed:1,sent:1},wjobs=mj.map(j=>{const q=quotes.filter(z=>z.job_id===j.id&&z.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||b.version-a.version)[0];
+      return{...j,team:jw.filter(x=>x.job_id===j.id&&x.worker_id!==me.worker_id).map(x=>wname[x.worker_id]).filter(Boolean),tasks:q?items.filter(i=>i.quote_id===q.id&&!(i.optional&&!i.selected)).map(i=>({d:i.description,x:i.detail||'',n:i.qty})):[]}});
+    return{clients:clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access,equip:c.equip})),workers:workers.filter(x=>x.id===me.worker_id).map(x=>({id:x.id,name:x.name,skill:x.skill})),jobs:wjobs,jw:myJw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:jev.filter(e=>ids.has(e.job_id)&&e.type!=='change'),closes:closes.filter(x=>x.worker_id===me.worker_id),company:{id:c0.id,name:c0.name,logo:c0.logo,color:c0.color,phone:c0.phone},me:meo}}
   {const xs={};((await env.DB.prepare("select k,v from settings where k like 'qx:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=qxClean(JSON.parse(r.v))}catch(e){}});quotes.forEach(x=>Object.assign(x,xs[x.id]||{tax:0,fee:0,dep:0}))}
   return{clients,workers,jobs,jw,quotes,items,materials,payments,events,notifs,services,worker_pay:wpay,jev,closes,company:company[0]||{},cfg:await getCfg(env,cid),me:meo};
 }
@@ -997,7 +999,7 @@ async function api(req,env,ctx,u,me){
     return new Response(JSON.stringify(all),{headers:{'content-type':'application/json','content-disposition':`attachment; filename="operix-respaldo-${day}.json"`,'cache-control':'no-store'}})}
   if(t==='bootstrap')return J(await boot(env,cid,me));
   if(t==='vapid')return J({key:(await vapid(env)).pub});
-  if(t==='push'&&m==='POST'){await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
+  if(t==='push'&&m==='POST'){if(role==='worker')return J({ok:1,skipped:1});await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
   if(t==='push-test'){await notify(env,ctx,u.origin,cid,'🔔 Prueba','Las notificaciones funcionan.','');return J({ok:1})}
   if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
