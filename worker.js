@@ -471,7 +471,13 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 .acc>summary:focus-visible{outline:2px solid #2563EB;outline-offset:-2px}
 .acc>.sgrp{margin:0;border-top:1px solid #eef2f7;box-shadow:none;border-radius:0}
 @media(prefers-reduced-motion:reduce){.acc>summary::after{transition:none}}
-</style><style id="ds14">@media(max-width:899px){body #aib{right:68px!important;top:calc(12px + env(safe-area-inset-top))!important;bottom:auto!important}}</style></head>
+</style><style id="ds14">@media(max-width:899px){body #aib{right:68px!important;top:calc(12px + env(safe-area-inset-top))!important;bottom:auto!important}}
+@media(min-width:900px){:root{--gut:max(0px,calc((100vw - 232px - 1180px)/2))}
+body header{padding-left:calc(32px + var(--gut))!important;padding-right:calc(32px + var(--gut))!important}
+body main{max-width:none!important;margin-left:calc(232px + var(--gut))!important;margin-right:var(--gut)!important}
+body #app{max-width:1116px!important}
+body #aib{right:calc(var(--gut) + 32px + 42px + 12px)!important;top:17px!important;bottom:auto!important}
+body .fab{right:calc(var(--gut) + 32px)!important}}</style></head>
 <body>
 <header id="hd"></header>
 <main id="app"><div class="empty">Cargando\u2026</div></main>
