@@ -1078,7 +1078,7 @@ const AVC=['#2563EB','#7c3aed','#0891b2','#16a34a','#d97706','#db2777','#4f46e5'
 const avHue=s=>{let h=0;for(const ch of String(s||'?'))h=(h*31+ch.charCodeAt(0))>>>0;return AVC[h%AVC.length]};
 const av=()=>''; // avatares desactivados
 function teamPicker(j,ws,c){
- const rows=D.workers.map(w=>{const on=ws.includes(w.id),b=wBusy(j,w.id),blocked=!on&&b.hard.length>0;return{w,on,b,blocked}}).sort((x,y)=>(x.blocked-y.blocked)||(y.on-x.on)||String(x.w.name).localeCompare(y.w.name));
+ const rows=D.workers.map(w=>{const on=ws.includes(w.id),b=wBusy(j,w.id),blocked=!on&&b.hard.length>0;return{w,on,b,blocked}}).sort((x,y)=>String(x.w.name).localeCompare(y.w.name));
  if(!rows.length)return '<div class="empty">Agrega trabajadores en la pestaña Equipo.</div>';
  const hint=j.time?'':'<div class="tp-hint">Pon una hora al trabajo para ver quién está libre a esa hora.</div>';
  return hint+'<div class="tp">'+rows.map(({w,on,b,blocked})=>{
@@ -1517,7 +1517,7 @@ document.addEventListener('click',e=>{
  else if(a==='services')return showServices();
  else if(a==='svcnew')return form('Servicio guardado',[{k:'name',l:'Nombre del servicio',req:1},{k:'price',l:'Precio ($)',t:'number'}],async v=>{await api('POST','services',{name:v.name,price:+v.price||0});setTimeout(showServices,300)});
  else if(a==='svcdel'){go(async()=>{await api('DELETE','services/'+id);setTimeout(showServices,300)});return}
- else if(a==='svcuse'){const sv=D.services.find(z=>z.id===id);$('#sheet').innerHTML='';go(()=>api('PUT','quotes/'+x.id,{items:[...itemsOf(x).map(i=>itOut(i)),{description:sv.name,qty:1,price:sv.price}]}));return}
+ else if(a==='svcuse'){const sv=D.services.find(z=>z.id===id);if(!sv||!x){toast('No se pudo agregar. Intenta de nuevo.');return}const sh=$('#sheet');(sh.hard||(()=>{sh.innerHTML=''}))();const base=itemsOf(x).map(i=>itOut(i));D.items.push({id:'tmp'+Date.now(),quote_id:x.id,description:sv.name,qty:1,price:+sv.price||0,sort:999,optional:0,selected:1,disc:0});render();go(()=>api('PUT','quotes/'+x.id,{items:[...base,{description:sv.name,qty:1,price:sv.price}]}));return}
  else if(a==='svcother'){$('#sheet').innerHTML='';return itemForm(x)}
 
  else if(a==='wpnew'){const ws2=wk(j).map(id2=>D.workers.find(z=>z.id===id2)).filter(Boolean);if(!ws2.length)return toast('Primero marca trabajadores en este trabajo.');return form('Pago a trabajador',[{k:'worker_id',l:'Trabajador',t:'select',o:ws2.map(z=>[z.id,z.name])},{k:'amount',l:'Monto ($)',t:'number'},{k:'rate',l:`O tarifa por ${j.est_unit?UN[j.est_unit][0]:'unidad'} ($)${j.est_value?' × '+fest(j):''} (calcula el monto)`,t:'number'},{k:'note',l:'Nota (ej. por día, por hora)'}],v=>{let amt=+v.amount||0,note=v.note;if(!amt&&+v.rate&&j.est_value){amt=Math.round(+v.rate*j.est_value*100)/100;note=note||`${fest(j)} × $${+v.rate}`}if(!amt){const w0=D.workers.find(z=>z.id===v.worker_id),dp=w0&&defPay(w0,j);if(dp){amt=dp.amount;note=note||dp.note}}if(!amt)return toast('Escribe el monto o la tarifa.');return api('POST','worker_pay',{job_id:j.id,worker_id:v.worker_id,amount:amt,note})})}
@@ -1530,7 +1530,7 @@ document.addEventListener('click',e=>{
  else if(a==='tour'){startTour(false);return}
  else if(a==='notifs'){notifSheet();return}
  else if(a==='nopen'){$('#sheet').innerHTML='';if(id&&id.startsWith('week-')){setTimeout(()=>closeSheet(id.slice(5)),0);return}if(id){view={type:'job',id:id.replace('job-','')};goTop()}else return}
- else if(a==='jtab'){if(view&&view.type==='job'){JT[view.id]=id;render()}return}
+ else if(a==='jtab'){if(view&&view.type==='job'){const ap=$('#app'),bar=$('.jtabs'),y=ap?ap.scrollTop:0,ty=bar&&ap?bar.getBoundingClientRect().top-ap.getBoundingClientRect().top:0;JT[view.id]=id;render();const a2=$('#app'),b2=$('.jtabs');if(a2){a2.scrollTop=y;if(b2){const d=b2.getBoundingClientRect().top-a2.getBoundingClientRect().top-ty;if(d)a2.scrollTop=y+d}}}return}
  else if(a==='jump'){const h=[...document.querySelectorAll('#app h2')].find(x=>x.textContent.trim().toLowerCase().startsWith(id));if(h)h.scrollIntoView({behavior:'smooth',block:'start'});return}
  else if(a==='newclient')return form('Nuevo cliente',cFields({lang:'en'}),v=>api('POST','clients',v));
  else if(a==='editclient')return form('Editar cliente',cFields(cl(id)),v=>api('PUT','clients/'+id,v));
@@ -1630,7 +1630,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  const el=e.target,j=view&&view.type==='job'?jb(view.id):null;if(!j)return;
  if(el.dataset.act==='setstatus'){const ns=el.value,was=j.status;go(()=>api('PUT','jobs/'+j.id,{status:ns})).then(()=>{if(ns==='terminado'&&was!=='terminado'&&was!=='cobrado')showClose(j.id)})}
- if(el.dataset.act==='tw'){const s=new Set(wk(j));s.has(el.dataset.id)?s.delete(el.dataset.id):s.add(el.dataset.id);go(async()=>{let r;try{r=await api('PUT','jobs/'+j.id+'/workers',{ids:[...s]})}catch(e){if(e.message==='busy'){const b=(e.data&&e.data.busy||[])[0]||{};toast((b.worker||'Esa persona')+' ya está en «'+(b.job||'otro trabajo')+'»'+(b.to?' hasta las '+t12(b.to):'')+'. Elige otra hora o a otra persona.');return}throw e}if(r&&r.review&&r.review.length)setTimeout(()=>toast('Revisa el pago de '+r.review.join(', ')+': entró con el trabajo ya empezado y no se calculó solo.'),600)})}});
+ if(el.dataset.act==='tw'){const s=new Set(wk(j));s.has(el.dataset.id)?s.delete(el.dataset.id):s.add(el.dataset.id);const row=el.closest('.tp-row'),ap=$('#app'),sy=ap?ap.scrollTop:0;if(row)row.classList.toggle('on',s.has(el.dataset.id));go(async()=>{let r;try{r=await api('PUT','jobs/'+j.id+'/workers',{ids:[...s]})}catch(e){if(e.message==='busy'){const b=(e.data&&e.data.busy||[])[0]||{};toast((b.worker||'Esa persona')+' ya está en «'+(b.job||'otro trabajo')+'»'+(b.to?' hasta las '+t12(b.to):'')+'. Elige otra hora o a otra persona.');return}throw e}if(r&&r.review&&r.review.length)setTimeout(()=>toast('Revisa el pago de '+r.review.join(', ')+': entró con el trabajo ya empezado y no se calculó solo.'),600)}).then(()=>{const a2=$('#app');if(a2)a2.scrollTop=sy})}});
 async function openPdf(url){try{const r=await fetch(url);if(!r.ok)throw new Error('pdf');const b=await r.blob(),u=URL.createObjectURL(b),w=window.open(u,'_blank');if(!w){const a=document.createElement('a');a.href=u;a.download='documento.pdf';a.click()}}catch(e){toast('No se pudo generar el PDF')}}
 function uploadLogo(e){const f=e.target.files[0];if(!f)return;const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const sc=Math.min(1,400/im.width,160/im.height),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);go(()=>api('PUT','company',{logo:c.toDataURL('image/jpeg',.85)}))};im.onerror=()=>toast('Imagen no válida');im.src=u}
 const u8=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
