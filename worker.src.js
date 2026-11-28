@@ -868,7 +868,88 @@ async function genPayrollPdf(company,groups,from,to,single){
   return await pdf.save()}
 
 // ---------- API privada (requiere sesión) ----------
+
+// ---------- Roles extra: inspector y técnico vendedor + inspecciones ----------
+const INSP_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^([01]\d|2[0-3]):[0-5]\d$/;
+const parseInsp=r=>{try{const o=JSON.parse(r.v);return{job_id:r.k.slice(5),worker_id:o.worker_id||null,date:o.date||'',time:o.time||'',notes:String(o.notes||''),done:!!o.done,done_at:o.done_at||null}}catch(e){return null}};
 async function api(req,env,ctx,u,me){
+  const role=me.role||'owner',DB=env.DB,cid=me.company_id,m=req.method,[t,id,sub]=u.pathname.replace('/api/admin/','').split('/');
+  const J2=(o,c)=>new Response(JSON.stringify(o),{status:c||200,headers:{'content-type':'application/json'}});
+  const inspAll=async()=>((await DB.prepare("select k,v from settings where k like 'insp:%'").all()).results||[]).map(parseInsp).filter(Boolean);
+  const jobOk=async jid=>jid&&await DB.prepare('select 1 x from jobs where id=? and company_id=?').bind(jid,cid).first();
+  const by=async k=>(await DB.prepare('select v from settings where k=?').bind('by:'+k).first()||{}).v;
+  const mineJ=async jid=>role==='sales'&&jid&&(await by(jid))===me.id&&await jobOk(jid);
+  const inspMine=async jid=>{if(!jid||!me.worker_id)return null;const r=await DB.prepare('select v from settings where k=?').bind('insp:'+jid).first();if(!r)return null;const o=parseInsp({k:'insp:'+jid,v:r.v});return o&&o.worker_id===me.worker_id&&await jobOk(jid)?o:null};
+  // ---- inspección: programar / completar ----
+  if(t==='jobs'&&sub==='inspection'&&m==='PUT'){
+    if(!(await jobOk(id)))return J2({error:'not_found'},404);
+    let body={};try{body=JSON.parse(await req.text())}catch(e){}
+    if(!body||typeof body!=='object'||Array.isArray(body))body={};
+    const key='insp:'+id,cur=await DB.prepare('select v from settings where k=?').bind(key).first(),old=cur?parseInsp({k:key,v:cur.v}):null;
+    if(role==='worker')return J2({error:'forbidden'},403);
+    if(role==='inspector'){
+      const mine=await inspMine(id);if(!mine)return J2({error:'forbidden'},403);
+      const o={worker_id:mine.worker_id,date:mine.date,time:mine.time,notes:String(body.notes!==undefined?body.notes:mine.notes).slice(0,2000),done:body.done===undefined?mine.done:!!body.done,done_at:body.done?new Date().toISOString():mine.done_at};
+      await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(key,JSON.stringify(o)).run();return J2({ok:1});
+    }
+    if(role==='sales'&&!(await mineJ(id)))return J2({error:'forbidden'},403);
+    if(body.cancel){await DB.prepare('delete from settings where k=?').bind(key).run();return J2({ok:1})}
+    const wid=body.worker_id,date=String(body.date||''),time=String(body.time||'');
+    if(!INSP_RE.test(date)||(time&&!TIME_RE.test(time)))return J2({error:'bad_value'},400);
+    if(wid&&!(await DB.prepare('select 1 x from workers where id=? and company_id=?').bind(wid,cid).first()))return J2({error:'bad_worker'},400);
+    const o={worker_id:wid||null,date,time,notes:String(body.notes!==undefined?body.notes:(old&&old.notes)||'').slice(0,2000),done:false,done_at:null};
+    await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(key,JSON.stringify(o)).run();return J2({ok:1});
+  }
+  if(role!=='inspector'&&role!=='sales'){
+    const r=await api0(req,env,ctx,u,me);
+    if(t==='bootstrap'&&m==='GET'&&role!=='worker'&&r.ok){const d=await r.json();d.insp=await inspAll();return J2(d)}
+    return r;
+  }
+  // ---- inspector y vendedor: lista blanca estricta ----
+  const common=(t==='vapid')||(t==='push'&&m==='POST')||(t==='password'&&m==='PUT');
+  if(t==='bootstrap'&&m==='GET'){
+    const r=await api0(req,env,ctx,u,{...me,role:'owner'});if(!r.ok)return r;const d=await r.json(),co=d.company||{},insp=await inspAll();
+    const out={clients:[],workers:d.workers.map(w=>({id:w.id,name:w.name,skill:w.skill})),jobs:[],jw:[],quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:[],closes:[],insp:[],company:{id:co.id,name:co.name,logo:co.logo,color:co.color,phone:co.phone},cfg:{},me:{email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:true}};
+    if(role==='inspector'){
+      const mine=insp.filter(x=>x.worker_id&&x.worker_id===me.worker_id),ids=new Set(mine.map(x=>x.job_id));
+      out.jobs=d.jobs.filter(j=>ids.has(j.id)).map(j=>({id:j.id,client_id:j.client_id,title:j.title,date:j.date,time:j.time,notes:j.notes,status:j.status}));
+      const cids=new Set(out.jobs.map(j=>j.client_id));out.clients=d.clients.filter(c=>cids.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access,equip:c.equip,lat:c.lat,lng:c.lng}));
+      out.insp=mine;out.workers=out.workers.filter(w=>w.id===me.worker_id);
+    }else{
+      const own=new Set(),owned=((await DB.prepare("select k,v from settings where k like 'by:%'").all()).results||[]).filter(r=>r.v===me.id).map(r=>r.k.slice(3));
+      const os=new Set(owned);out.jobs=d.jobs.filter(j=>os.has(j.id));out.jw=d.jw.filter(x=>out.jobs.some(j=>j.id===x.job_id));
+      const jids=new Set(out.jobs.map(j=>j.id)),cids=new Set([...out.jobs.map(j=>j.client_id),...owned]);
+      out.clients=d.clients.filter(c=>cids.has(c.id));out.quotes=d.quotes.filter(q=>jids.has(q.job_id));
+      const qids=new Set(out.quotes.map(q=>q.id));out.items=d.items.filter(i=>qids.has(i.quote_id));out.services=d.services;out.cfg=d.cfg;
+      out.insp=insp.filter(x=>jids.has(x.job_id));
+    }
+    return J2(out);
+  }
+  if(common)return api0(req,env,ctx,u,{...me,role:'worker'});
+  if(role==='inspector'){
+    if(t==='jobs'&&sub==='photos'&&m==='GET'&&await inspMine(id))return api0(req,env,ctx,u,{...me,role:'owner'});
+    if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await inspMine(b.job_id))return api0(req,env,ctx,u,{...me,role:'owner'})}
+    return J2({error:'forbidden'},403);
+  }
+  // sales
+  const tag=async r=>{if(r.ok){try{const o=await r.clone().json();if(o&&o.id)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('by:'+o.id,me.id).run()}catch(e){}}return r};
+  const full={...me,role:'owner'};
+  if(t==='clients'&&m==='POST'&&!id)return tag(await api0(req,env,ctx,u,full));
+  if(t==='clients'&&m==='PUT'&&id&&(await by(id))===me.id)return api0(req,env,ctx,u,full);
+  if(t==='jobs'&&m==='POST'&&!id){
+    let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}
+    {let ok=b.client_id&&(await by(b.client_id))===me.id;if(!ok&&b.client_id){const own=((await DB.prepare("select k from settings where k like 'by:%' and v=?").bind(me.id).all()).results||[]).map(r=>r.k.slice(3));if(own.length){const q=own.map(()=>'?').join(',');ok=!!(await DB.prepare(`select 1 x from jobs where client_id=? and id in (${q})`).bind(b.client_id,...own).first())}}if(!ok)return J2({error:'bad_client'},400)}
+    return tag(await api0(req,env,ctx,u,full));
+  }
+  if(t==='jobs'&&m==='PUT'&&id&&!sub&&await mineJ(id))return api0(req,env,ctx,u,full);
+  if(t==='jobs'&&m==='GET'&&sub==='photos'&&await mineJ(id))return api0(req,env,ctx,u,full);
+  if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await mineJ(b.job_id))return api0(req,env,ctx,u,full)}
+  if(t==='quotes'&&m==='POST'&&!id){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await mineJ(b.job_id))return api0(req,env,ctx,u,full);return J2({error:'forbidden'},403)}
+  if(t==='quotes'&&id&&['',undefined,'send','pdf'].includes(sub)&&['PUT','POST','GET'].includes(m)){const q=await DB.prepare('select job_id from quotes where id=? and company_id=?').bind(id,cid).first();if(q&&await mineJ(q.job_id))return api0(req,env,ctx,u,full)}
+  return J2({error:'forbidden'},403);
+}
+
+async function api0(req,env,ctx,u,me){
   const [t,id,sub]=u.pathname.replace('/api/admin/','').split('/'),m=req.method,DB=env.DB,cid=me.company_id;
   let body={};
   if(['POST','PUT'].includes(m)){
@@ -903,11 +984,11 @@ async function api(req,env,ctx,u,me){
   if(t==='users'){
     if(m==='GET')return J((await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results);
     if(m==='POST'&&!id){
-      const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),rl=body.role==='worker'?'worker':'office';
+      const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),rl=['worker','inspector','sales'].includes(body.role)?body.role:'office';
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return J({error:'bad_email'},400);
       if(pw.length<8)return J({error:'short_password'},400);
       if(await DB.prepare('select 1 x from users where email=?').bind(email).first())return J({error:'email_taken'},409);
-      let wid=null;if(rl==='worker'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
+      let wid=null;if(rl!=='office'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
       const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),nid=uid();
       await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();return J({id:nid});
     }
