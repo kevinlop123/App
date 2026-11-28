@@ -845,6 +845,7 @@ const TOUR_OWNER=[
 const TOUR_WORKER=[
  {t:'👋 Bienvenido',x:'Esta guía rápida te muestra cómo usar la app en tu día de trabajo.'},
  {s:'.wgo',t:'Marcar entrada y salida',x:'Al llegar al trabajo toca Marcar entrada. Al irte, toca Marcar salida. Así se cuentan tus horas.'},
+ {t:'Almuerzo',x:'Dentro del trabajo, toca Salir a almorzar y, al volver, Volví del almuerzo. Si se te olvida, se cierra al marcar la salida.'},
  {s:'#nav [data-id=trabajos]',t:'Tus trabajos',x:'Aquí ves los trabajos que te tocan, la dirección y la hora. Toca la dirección para abrir el mapa.'},
  {t:'Orden de trabajo y firma',x:'Dentro de cada trabajo ves lo que hay que hacer, sin precios. Al terminar, pide la firma del cliente en tu pantalla o envíale el enlace.'},
  {s:'#nav [data-id=yo]',t:'Tu perfil',x:'Tus horas de la semana, tus pagos y el botón para cerrar sesión.'},
@@ -864,7 +865,8 @@ const TOUR_LEAD=[
  {t:'👋 Bienvenido',x:'Como jefe de cuadrilla ves el equipo, las horas y las tareas. No ves dinero.'},
  {s:'#nav [data-id=hoy]',t:'Hoy',x:'Los trabajos de hoy y los próximos, con su equipo.'},
  {s:'#nav [data-id=equipo]',t:'Equipo y horas',x:'Cada trabajador con sus horas de hoy y de los últimos 7 días, y los trabajos que tiene.'},
- {t:'Dentro de un trabajo',x:'Ves las tareas, el equipo y las fotos. Cambia el estado a Agendado, Empezado o Terminado y agrega fotos.'},
+ {t:'Dentro de un trabajo',x:'Ves las tareas, el equipo y las fotos. Cambia el estado a Agendado, Empezado o Terminado, agrega fotos y corrige los minutos de almuerzo.'},
+ {t:'Cierre semanal',x:'En Equipo, si un trabajador pide corregir su semana, ábrela y pon las horas finales.'},
  {t:'🎉 ¡Listo!',x:'Puedes volver a ver esta guía en la pestaña Yo.'}];
 function tourVisible(sel){for(const el of document.querySelectorAll(sel)){const r=el.getBoundingClientRect();if(r.width>4&&r.height>4)return el}return null}
 function startTour(auto){if(tourOn)return;tourOn=true;
@@ -1319,7 +1321,7 @@ function renderL(){const hd=$('#hd'),app=$('#app');$('#fab').innerHTML='';$('#ai
   app.innerHTML=`<h2 class="wh">Hoy</h2>${hoy.length?hoy.sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(lJobCard).join(''):'<div class="empty">No hay trabajos para hoy.</div>'}${prox.length?`<h2 class="wh">Próximos</h2>${prox.slice(0,15).map(lJobCard).join('')}`:''}${sin.length?`<h2 class="wh">Sin fecha</h2>${sin.map(lJobCard).join('')}`:''}`;return}
  if(tab==='equipo'){const ws=D.workers;
   app.innerHTML=`<h2 class="wh">Equipo y horas</h2>`+(ws.length?ws.map(w=>{const mine=D.jw.filter(x=>x.worker_id===w.id).map(x=>jb(x.job_id)).filter(j=>j&&['agendado','proceso'].includes(j.status)),hoy=mine.filter(j=>onDay(j,td));
-   return `<div class="card"><div class="row"><div class="t">${esc(w.name)}</div><span class="chip">${hoy.length?hoy.length+' hoy':'Libre'}</span></div>${w.skill?`<div class="s">${esc(w.skill)}</div>`:''}<div class="kv"><span>Horas hoy</span><span>${fh(lHours(w.id,1))||'0 min'}</span></div><div class="kv"><span>Horas, últimos 7 días</span><span>${fh(lHours(w.id,7))||'0 min'}</span></div>${hoy.map(j=>`<div class="s" data-act="iopen" data-id="${j.id}" style="cursor:pointer">• ${esc(j.title)}${j.time?' · '+t12(j.time):''}</div>`).join('')}</div>`}).join(''):'<div class="empty">Aún no hay equipo.</div>');return}
+   return `<div class="card"><div class="row"><div class="t">${esc(w.name)}</div><span class="chip">${hoy.length?hoy.length+' hoy':'Libre'}</span></div>${w.skill?`<div class="s">${esc(w.skill)}</div>`:''}<div class="kv"><span>Horas hoy</span><span>${fh(lHours(w.id,1))||'0 min'}</span></div><div class="kv"><span>Horas, últimos 7 días</span><span>${fh(lHours(w.id,7))||'0 min'}</span></div>${hoy.map(j=>`<div class="s" data-act="iopen" data-id="${j.id}" style="cursor:pointer">• ${esc(j.title)}${j.time?' · '+t12(j.time):''}</div>`).join('')}</div>`}).join(''):'<div class="empty">Aún no hay equipo.</div>')+closesCard();return}
  app.innerHTML=`<h2 class="wh">Mi cuenta</h2><div class="card"><div class="thm" role="group" aria-label="Apariencia">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(x=>`<button data-theme-set="${x[0]}" aria-pressed="${(localStorage.getItem('opx_theme')||'light')===x[0]}">${x[1]}</button>`).join('')}</div><div class="btns" style="flex-direction:column;align-items:stretch;margin-top:10px"><button class="btn g" data-act="tour">🧭 Ver guía de uso</button><button class="btn g" data-act="chpw">🔒 Cambiar contraseña</button><a class="btn wout" href="/auth/logout">Cerrar sesión</a></div></div>`}
 function renderW(){const hd=$('#hd'),app=$('#app');$('#fab').innerHTML='';$('#aiw').innerHTML='';
  if(!['hoy','trabajos','yo'].includes(tab))tab='hoy';

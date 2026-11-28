@@ -568,7 +568,8 @@ async function invDataBy(env,where,bind){
   const total=iv.total||0,paid=pays.reduce((a,p)=>a+(+p.amount||0),0),bal=Math.max(0,total-paid);
   let st=iv.status==='void'?'void':bal<=0.004&&total>0?'paid':paid>0?'partial':(iv.due_at&&iv.due_at<addDays(0))?'overdue':iv.sent_at?'sent':'open';
   if(st==='partial'&&iv.due_at&&iv.due_at<addDays(0))st='overdue';
-  return{iv,q,items,job,client,company:company||{},pays,total,paid,bal,st,num:invNo(iv.number)};
+  let wo=null;try{const w=await woGet(env,iv.job_id,false);if(w&&w.signed_at&&w.sig)wo={name:w.name,sig:w.sig,at:w.signed_at}}catch(e){}
+  return{iv,q,items,job,client,company:company||{},pays,total,paid,bal,st,wo,num:invNo(iv.number)};
 }
 const invMeta=d=>({payments:d.pays,number:d.num,issued:(d.iv.issued_at||'').slice(0,10),due:d.iv.due_at||'',notes:d.iv.notes||''});
 async function quoteDataBy(env,where,bind){
@@ -629,6 +630,7 @@ ${payBox}
 <div class="card"><div class="sm" style="margin-bottom:2px">${esc(job?.title||'')}</div><table>${rows}</table>
 ${C.disc>0?`<div class="row"><span>${L.disc}</span><span>-${money(C.disc)}</span></div>`:''}${C.tax>0?`<div class="row"><span>${L.tax} (${C.tp}%)</span><span>${money(C.tax)}</span></div>`:''}${C.fee>0?`<div class="row"><span>${L.fee} (${C.fp}%)</span><span>${money(C.fee)}</span></div>`:''}<div class="row tot"><span>${L.total}</span><span>${money(C.total)}</span></div>
 ${d.paid>0?`<div class="row"><span>${es?'Pagado':'Paid'}</span><span>-${money(d.paid)}</span></div><div class="row" style="font-weight:800;color:var(--ink)"><span>${es?'Saldo':'Balance'}</span><span>${money(d.bal)}</span></div>`:''}</div>
+${d.wo?`<div class="card"><div class="sm" style="margin-bottom:6px">${es?'Trabajo recibido y firmado':'Work received and signed'}</div><img src="${esc(d.wo.sig)}" alt="" style="max-width:220px;max-height:80px;display:block"><div class="sm" style="margin-top:6px"><b>${esc(d.wo.name)}</b> · ${esc((d.wo.at||'').slice(0,10))}</div></div>`:''}
 ${d.bal>0&&company.pay_info?`<div class="card"><b>${L.payi}</b><div class="sm">${esc(company.pay_info)}</div></div>`:''}
 ${d.iv.notes?`<div class="card sm">${esc(d.iv.notes)}</div>`:''}
 <a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 ${es?'Descargar PDF':'Download PDF'}</a>${d.photoUrl?`<a class="btn" href="${esc(d.photoUrl)}">📷 ${es?'Ver fotos del trabajo':'View job photos'}</a>`:''}<p class="sm" style="text-align:center;margin-top:18px">${contact}</p></div></body></html>`;
@@ -750,7 +752,14 @@ async function genPdf(d,inv){
   block(L.terms,q.terms,8.5);
   if(y<150)newPage();
   y-=6;
-  if(inv){}
+  if(inv){
+    if(d.wo){const es=q.lang==='es';if(y<150)newPage();
+      page.drawRectangle({x:M,y:y-84,width:W-M*2,height:92,borderColor:line,borderWidth:1,color:white});
+      T((es?'Trabajo recibido y firmado':'Work received and signed').toUpperCase(),M+14,y-14,{size:8,font:B,color:mut});
+      try{const bytes=Uint8Array.from(atob(String(d.wo.sig).split(',')[1]),c=>c.charCodeAt(0)),img=await pdf.embedPng(bytes),sc=Math.min(170/img.width,50/img.height);
+        page.drawImage(img,{x:M+14,y:y-72,width:img.width*sc,height:img.height*sc})}catch(e){}
+      T(d.wo.name||'',W-M-14,y-40,{size:11,font:B,align:'right'});T((d.wo.at||'').slice(0,10),W-M-14,y-56,{size:9.5,color:mut,align:'right'});y-=100}
+  }
   else if(q.status==='accepted'){
     page.drawRectangle({x:M,y:y-50,width:W-M*2,height:56,borderColor:col,borderWidth:1.2,color:tint});
     T(L.accepted.toUpperCase(),M+14,y-18,{size:11,font:B,color:col});T(`${L.accBy}: ${q.signed_name||''}  -  ${(q.responded_at||'').slice(0,10)}`,M+14,y-36,{size:10});
@@ -1017,11 +1026,12 @@ async function apiRole(req,env,ctx,u,me){
         const o={id:j.id,client_id:j.client_id,title:j.title,date:j.date,time:j.time,time_end:j.time_end,end_date:j.end_date,notes:j.notes,status:j.status,days:j.days||null};
         o.team=d.jw.filter(x=>x.job_id===j.id).map(x=>wn[x.worker_id]).filter(Boolean);
         o.tasks=q?d.items.filter(i=>i.quote_id===q.id&&!(i.optional&&!i.selected)).map(i=>({d:i.description,x:i.detail||'',n:i.qty})):[];return o});
-      const out={clients:d.clients.map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access,equip:c.equip,lat:c.lat,lng:c.lng})),workers:d.workers.map(w=>({id:w.id,name:w.name,skill:w.skill})),jobs,jw:d.jw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:(d.jev||[]).filter(e=>e.type!=='change'),closes:[],insp:await inspAll(),wo:await woAll(),company:{id:co.id,name:co.name,logo:co.logo,color:co.color,phone:co.phone},cfg:{},me:{email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:true}};
+      const out={clients:d.clients.map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access,equip:c.equip,lat:c.lat,lng:c.lng})),workers:d.workers.map(w=>({id:w.id,name:w.name,skill:w.skill})),jobs,jw:d.jw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:(d.jev||[]).filter(e=>e.type!=='change'),closes:d.closes||[],insp:await inspAll(),wo:await woAll(),company:{id:co.id,name:co.name,logo:co.logo,color:co.color,phone:co.phone},cfg:{},me:{email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:true}};
       return J2(out);
     }
     if(t==='jobs'&&sub==='photos'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await jobOk(b.job_id))return api0(req,env,ctx,u,{...me,role:'owner'})}
+    if(t==='closes'&&sub==='resolve'&&m==='POST'&&id)return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&sub==='lunch'&&m==='POST'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&sub==='workorder'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&sub==='sign'&&m==='POST'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});

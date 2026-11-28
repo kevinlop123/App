@@ -1,0 +1,23 @@
+import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
+import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+const {s,A}=await seed(4898,{});
+let f=0;const ok=(c,m)=>{if(!c){f++;console.log('FAIL',m)}else console.log('ok',m)};
+const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});
+const login=async em=>{const r=await raw('/auth/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:`email=${em}&password=secret123`});return (r.headers.get('set-cookie')||'').split(';')[0]};
+const B=async(ck,m,p,b)=>{const x=await raw('/api/admin/'+p,{method:m,headers:{'content-type':'application/json',cookie:'lt=t; '+ck},body:b?JSON.stringify(b):undefined});let j={};try{j=await x.json()}catch(e){}return Object.assign(Array.isArray(j)?{arr:j}:j,{_s:x.status})};
+const bs=await A('GET','bootstrap');const w1=bs.workers[0];
+await A('POST','users',{email:'l@t.co',password:'secret123',roles:['lead'],worker_id:w1.id});
+const co=bs.company.id;const wid=bs.workers[1].id;
+await s.DB.prepare("insert into week_closes(id,company_id,worker_id,week_start,week_end,hours,rows,status,note,claim_hours) values('wc1',?,?,'2026-11-16','2026-11-22',40,'[]','disputed','faltan 2h',42)").bind(co,wid).run();
+const cl=await login('l@t.co');
+let b=await B(cl,'GET','bootstrap');ok(b.closes.length===1,'lead sees closes');
+ok(!/pay_rate|est_value/.test(JSON.stringify(b.closes)),'no money in closes');
+let r=await B(cl,'POST','closes/wc1/approve',{hours:40});ok(r._s===403,'lead cannot approve as worker');
+r=await B(cl,'POST','closes/wc1/resolve',{hours:42,boss_note:'ok'});ok(r._s===200,'lead resolves');
+const row=await s.DB.prepare("select status,adj_hours from week_closes where id='wc1'").first();ok(row.status==='resolved'&&+row.adj_hours===42,'resolved 42');
+const bw=await B(await login('l@t.co'),'GET','bootstrap');
+const br=await chromium.launch();const c=await br.newContext({viewport:{width:430,height:900}});await c.addCookies([{name:'lt',value:'t',url:s.origin},{name:cl.split('=')[0],value:cl.split('=').slice(1).join('='),url:s.origin}]);
+const p=await c.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto(s.origin+'/admin');await p.waitForTimeout(1300);await p.evaluate(()=>{const t=document.getElementById('tour');if(t)t.remove()});
+await p.evaluate(()=>{tab='equipo';render()});await p.waitForTimeout(400);
+ok((await p.innerText('#app')).toLowerCase().includes('cierre semanal'),'ui cierre semanal');
+ok(errs.length===0,'no errors '+errs);await br.close();console.log(f?'FAILS':'ALL OK');setTimeout(()=>process.exit(0),300)
