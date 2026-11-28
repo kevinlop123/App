@@ -962,7 +962,17 @@ async function genPayrollPdf(company,groups,from,to,single){
 // ---------- Roles extra: inspector y técnico vendedor + inspecciones ----------
 const INSP_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^([01]\d|2[0-3]):[0-5]\d$/;
 const parseInsp=r=>{try{const o=JSON.parse(r.v);return{job_id:r.k.slice(5),worker_id:o.worker_id||null,date:o.date||'',time:o.time||'',notes:String(o.notes||''),done:!!o.done,done_at:o.done_at||null}}catch(e){return null}};
+const XR=['worker','inspector','sales','lead'];
+const splitRoles=list=>{const l=(Array.isArray(list)?list:[]).filter(x=>x==='office'||XR.includes(x));if(l.includes('office'))return{role:'office',extra:[]};const o=XR.filter(x=>l.includes(x));return o.length?{role:o[0],extra:o.slice(1)}:null};
 async function api(req,env,ctx,u,me){
+  const base=me.role||'owner';let extra=[];
+  if(base!=='owner'&&base!=='office'){const r=await env.DB.prepare('select v from settings where k=?').bind('xr:'+me.id).first();try{extra=(JSON.parse((r&&r.v)||'[]')||[]).filter(x=>XR.includes(x)&&x!==base)}catch(e){}}
+  const roles=[base,...extra],want=req.headers.get('x-mode'),eff=want&&roles.includes(want)?want:base;
+  const res=await apiRole(req,env,ctx,u,{...me,role:eff});
+  if(roles.length>1&&req.method==='GET'&&u.pathname==='/api/admin/bootstrap'&&res.ok){const d=await res.json();d.me=Object.assign(d.me||{},{role:eff,roles});return new Response(JSON.stringify(d),{status:200,headers:{'content-type':'application/json'}})}
+  return res;
+}
+async function apiRole(req,env,ctx,u,me){
   const role=me.role||'owner',DB=env.DB,cid=me.company_id,m=req.method,[t,id,sub]=u.pathname.replace('/api/admin/','').split('/');
   const J2=(o,c)=>new Response(JSON.stringify(o),{status:c||200,headers:{'content-type':'application/json'}});
   const inspAll=async()=>((await DB.prepare("select k,v from settings where k like 'insp:%'").all()).results||[]).map(parseInsp).filter(Boolean);
@@ -977,7 +987,7 @@ async function api(req,env,ctx,u,me){
     let body={};try{body=JSON.parse(await req.text())}catch(e){}
     if(!body||typeof body!=='object'||Array.isArray(body))body={};
     const key='insp:'+id,cur=await DB.prepare('select v from settings where k=?').bind(key).first(),old=cur?parseInsp({k:key,v:cur.v}):null;
-    if(role==='worker')return J2({error:'forbidden'},403);
+    if(role==='worker'||role==='lead')return J2({error:'forbidden'},403);
     if(role==='inspector'){
       const mine=await inspMine(id);if(!mine)return J2({error:'forbidden'},403);
       const o={worker_id:mine.worker_id,date:mine.date,time:mine.time,notes:String(body.notes!==undefined?body.notes:mine.notes).slice(0,2000),done:body.done===undefined?mine.done:!!body.done,done_at:body.done?new Date().toISOString():mine.done_at};
@@ -991,10 +1001,33 @@ async function api(req,env,ctx,u,me){
     const o={worker_id:wid||null,date,time,notes:String(body.notes!==undefined?body.notes:(old&&old.notes)||'').slice(0,2000),done:false,done_at:null};
     await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(key,JSON.stringify(o)).run();return J2({ok:1});
   }
-  if(role!=='inspector'&&role!=='sales'){
+  if(role!=='inspector'&&role!=='sales'&&role!=='lead'){
     const r=await api0(req,env,ctx,u,me);
     if(t==='bootstrap'&&m==='GET'&&r.ok){const d=await r.json(),ids=new Set((d.jobs||[]).map(j=>j.id));d.wo=(await woAll()).filter(x=>ids.has(x.job_id));if(role!=='worker')d.insp=await inspAll();return J2(d)}
     return r;
+  }
+  // ---- jefe de cuadrilla: equipo, horas y tareas, sin dinero ----
+  if(role==='lead'){
+    const okc=(t==='vapid')||(t==='push'&&m==='POST')||(t==='password'&&m==='PUT');
+    if(okc)return api0(req,env,ctx,u,{...me,role:'worker'});
+    if(t==='bootstrap'&&m==='GET'){
+      const r=await api0(req,env,ctx,u,{...me,role:'owner'});if(!r.ok)return r;const d=await r.json(),co=d.company||{};
+      const wn=Object.fromEntries(d.workers.map(w=>[w.id,w.name])),rank={accepted:0,viewed:1,sent:1};
+      const jobs=d.jobs.filter(j=>!['cobrado'].includes(j.status)||true).map(j=>{const q=d.quotes.filter(z=>z.job_id===j.id&&z.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||b.version-a.version)[0];
+        const o={id:j.id,client_id:j.client_id,title:j.title,date:j.date,time:j.time,time_end:j.time_end,end_date:j.end_date,notes:j.notes,status:j.status,days:j.days||null};
+        o.team=d.jw.filter(x=>x.job_id===j.id).map(x=>wn[x.worker_id]).filter(Boolean);
+        o.tasks=q?d.items.filter(i=>i.quote_id===q.id&&!(i.optional&&!i.selected)).map(i=>({d:i.description,x:i.detail||'',n:i.qty})):[];return o});
+      const out={clients:d.clients.map(c=>({id:c.id,name:c.name,phone:c.phone,address:c.address,lang:c.lang,access:c.access,equip:c.equip,lat:c.lat,lng:c.lng})),workers:d.workers.map(w=>({id:w.id,name:w.name,skill:w.skill})),jobs,jw:d.jw,quotes:[],items:[],materials:[],payments:[],events:[],notifs:[],services:[],worker_pay:[],jev:(d.jev||[]).filter(e=>e.type!=='change'),closes:[],insp:await inspAll(),wo:await woAll(),company:{id:co.id,name:co.name,logo:co.logo,color:co.color,phone:co.phone},cfg:{},me:{email:me.email,name:me.name,role,worker_id:me.worker_id||null,tour:true}};
+      return J2(out);
+    }
+    if(t==='jobs'&&sub==='photos'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
+    if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await jobOk(b.job_id))return api0(req,env,ctx,u,{...me,role:'owner'})}
+    if(t==='jobs'&&sub==='workorder'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
+    if(t==='jobs'&&sub==='sign'&&m==='POST'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
+    if(t==='jobs'&&!sub&&m==='PUT'&&id&&await jobOk(id)){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}
+      if(!['agendado','proceso','terminado'].includes(b.status))return J2({error:'forbidden'},403);
+      return api0(new Request(req.url,{method:'PUT',headers:req.headers,body:JSON.stringify({status:b.status})}),env,ctx,u,{...me,role:'owner'})}
+    return J2({error:'forbidden'},403);
   }
   // ---- inspector y vendedor: lista blanca estricta ----
   const common=(t==='vapid')||(t==='push'&&m==='POST')||(t==='password'&&m==='PUT');
@@ -1076,15 +1109,15 @@ async function api0(req,env,ctx,u,me){
     await DB.batch([DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(np,salt),salt,me.id),DB.prepare('delete from sessions where user_id=? and id!=?').bind(me.id,keep)]);return J({ok:1});
   }
   if(t==='users'){
-    if(m==='GET')return J((await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results);
+    if(m==='GET'){const us=(await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results,xs={};((await DB.prepare("select k,v from settings where k like 'xr:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=JSON.parse(r.v)}catch(e){}});return J(us.map(x=>({...x,extra:xs[x.id]||[]})))}
     if(m==='POST'&&!id){
-      const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),rl=['worker','inspector','sales'].includes(body.role)?body.role:'office';
+      const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),sp=Array.isArray(body.roles)?splitRoles(body.roles):null,rl=sp?sp.role:(['worker','inspector','sales','lead'].includes(body.role)?body.role:'office');
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return J({error:'bad_email'},400);
       if(pw.length<8)return J({error:'short_password'},400);
       if(await DB.prepare('select 1 x from users where email=?').bind(email).first())return J({error:'email_taken'},409);
       let wid=null;if(rl!=='office'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
       const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),nid=uid();
-      await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();return J({id:nid});
+      await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();if(sp&&sp.extra.length)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+nid,JSON.stringify(sp.extra)).run();return J({id:nid});
     }
     const tu=id&&await DB.prepare('select id,role from users where id=? and company_id=?').bind(id,cid).first();
     if(!tu)return J({error:'not_found'},404);
@@ -1093,9 +1126,13 @@ async function api0(req,env,ctx,u,me){
       const st=[];
       if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id))}
       if(body.name!==undefined)st.push(DB.prepare('update users set name=? where id=?').bind(String(body.name).trim().slice(0,80),id));
+      if(Array.isArray(body.roles)){const sp=splitRoles(body.roles);if(!sp)return J({error:'bad_role'},400);
+        if(sp.role!=='office'){const wid=body.worker_id||(await DB.prepare('select worker_id from users where id=?').bind(id).first()||{}).worker_id;if(!(await owns('workers',wid)))return J({error:'need_worker'},400);st.push(DB.prepare('update users set role=?,worker_id=? where id=?').bind(sp.role,wid,id))}
+        else st.push(DB.prepare('update users set role=?,worker_id=null where id=?').bind('office',id));
+        st.push(sp.extra.length?DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+id,JSON.stringify(sp.extra)):DB.prepare('delete from settings where k=?').bind('xr:'+id),DB.prepare('delete from sessions where user_id=?').bind(id));}
       if(st.length)await DB.batch(st);return J({ok:1});
     }
-    if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
+    if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from settings where k=?').bind('xr:'+id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
   }
 
   if(t==='jobs'&&sub==='track'&&m==='POST'){
