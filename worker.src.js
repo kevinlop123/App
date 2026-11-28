@@ -57,14 +57,14 @@ ${err?`<div class="e">${esc(err)}</div>`:''}${social}
 <form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80" placeholder="Ej. Lee Home Services"><label>Tipo de trabajo que haces</label><select name="trade" required><option value="">Elige uno…</option>${Object.entries(TRADES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(soc?soc.name:'')}"><label>Correo</label><input name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(soc?soc.email:'')}" ${soc?'readonly':''}>${soc?`<input type="hidden" name="social" value="${esc(soc.token)}"><div class="ok">✓ Correo confirmado con tu cuenta. No necesitas contraseña.</div>`:'<label>Contraseña (mínimo 8 caracteres)</label><div class="pw"><input name="password" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="sh">Mostrar</button></div>'}${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label class="ck"><input type="checkbox" name="agree" required><span>Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></span></label><button class="go">Crear cuenta</button></form>
 <div class="ft">© ${BRAND}</div></div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2);document.querySelectorAll('.sh').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling,h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Ocultar':'Mostrar'})</script></body></html>`};
 const TRADES={handyman:['Handyman / Mantenimiento general',['Reparación general (por hora)','Instalación de TV / repisas','Armado de muebles','Reparación de drywall','Cambio de cerraduras']],plomeria:['Plomería',['Destape de drenaje','Cambio de llave / grifo','Reparación de fuga','Instalación de calentador de agua','Instalación de inodoro']],electricidad:['Electricidad',['Instalación de tomacorriente','Instalación de lámpara / ventilador','Cambio de panel eléctrico','Diagnóstico eléctrico','Instalación de interruptor']],pintura:['Pintura',['Pintura interior (por cuarto)','Pintura exterior','Pintura de gabinetes','Retoque de paredes','Pintura de cerca / deck']],limpieza:['Limpieza',['Limpieza regular','Limpieza profunda','Limpieza de mudanza','Limpieza post-construcción','Limpieza de ventanas']],jardineria:['Jardinería / Landscaping',['Corte de césped','Poda de árboles y arbustos','Instalación de mulch / piedra','Limpieza de jardín','Instalación de riego']],hvac:['A/C y calefacción (HVAC)',['Mantenimiento de A/C','Diagnóstico / reparación de A/C','Instalación de unidad','Carga de refrigerante','Limpieza de ductos']],techos:['Techos',['Reparación de goteras','Reemplazo de tejas','Instalación de techo nuevo','Inspección de techo','Limpieza de canaletas']],pisos:['Pisos y remodelación',['Instalación de piso (por pie²)','Instalación de azulejo','Remodelación de baño','Remodelación de cocina','Reparación de piso']],construccion:['Construcción',['Mano de obra (por hora)','Framing / estructura','Concreto / losa','Ampliación / adición','Permisos y gestión']],otro:['Otro tipo de servicio',[]]};
-const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0,close_on:1,close_dow:5,geo_radius:300};
+const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0,close_on:1,close_dow:5,geo_radius:300,lunch_paid:0};
 async function getCfg(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('cfg:'+cid).first();let o={};try{o=JSON.parse((r||{}).v||'{}')}catch(e){}return{...CFG_DEF,...o}}
 function cleanCfg(b,cur){const o={...cur};
   if(b.trade!==undefined&&(b.trade===''||TRADES[b.trade]))o.trade=String(b.trade);
   if(b.quote_valid_days!==undefined){const n=Math.round(+b.quote_valid_days);if(n>=1&&n<=365)o.quote_valid_days=n}
   if(b.default_lang!==undefined&&['en','es'].includes(b.default_lang))o.default_lang=b.default_lang;
   if(b.default_days!==undefined&&/^([0-6](,[0-6]){0,6})?$/.test(String(b.default_days)))o.default_days=String(b.default_days);
-  ['close_on','notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
+  ['close_on','notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms','lunch_paid'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
   [['tax_pct',30],['fee_pct',10],['dep_pct',100]].forEach(([k,mx])=>{if(b[k]!==undefined)o[k]=Math.max(0,Math.min(mx,Math.round((+b[k]||0)*1000)/1000))});
   if(b.close_dow!==undefined){const n=Math.round(+b.close_dow);if(n>=0&&n<=6)o.close_dow=n}
   if(b.geo_radius!==undefined){const n=Math.round(+b.geo_radius);if(n>=100&&n<=5000)o.geo_radius=n}
@@ -1022,6 +1022,7 @@ async function apiRole(req,env,ctx,u,me){
     }
     if(t==='jobs'&&sub==='photos'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await jobOk(b.job_id))return api0(req,env,ctx,u,{...me,role:'owner'})}
+    if(t==='jobs'&&sub==='lunch'&&m==='POST'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&sub==='workorder'&&m==='GET'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&sub==='sign'&&m==='POST'&&await jobOk(id))return api0(req,env,ctx,u,{...me,role:'owner'});
     if(t==='jobs'&&!sub&&m==='PUT'&&id&&await jobOk(id)){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}
@@ -1137,13 +1138,25 @@ async function api0(req,env,ctx,u,me){
 
   if(t==='jobs'&&sub==='track'&&m==='POST'){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
-    const ty=body.type;if(!['enroute','start','out'].includes(ty))return J({error:'bad_type'},400);
+    const ty=body.type;if(!['enroute','start','out','lunchout','lunchin'].includes(ty))return J({error:'bad_type'},400);
     const wid=me.worker_id||null,nm=me.name||me.email||'',at=now();
     const last=await DB.prepare("select type from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('enroute','start','out','finish') order by at desc limit 1").bind(id,wid||'').first();
     if(last&&last.type===ty)return J({ok:1,dup:1});
     if((ty==='out'||ty==='finish')&&!(last&&last.type==='start')&&!(ty==='finish'&&last&&last.type==='out'))return J({error:'no_entry',msg:'Primero marca tu entrada.'},400);
+    if(ty==='lunchout'||ty==='lunchin'){
+      if(!(last&&last.type==='start'))return J({error:'no_entry',msg:'Primero marca tu entrada.'},400);
+      const sa=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();
+      const ll=await DB.prepare("select type,at from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('lunchout','lunchin') order by at desc limit 1").bind(id,wid||'').first();
+      const open=!!(ll&&sa&&ll.at>=sa.at&&ll.type==='lunchout');
+      if(ty==='lunchout'&&open)return J({ok:1,dup:1});
+      if(ty==='lunchin'&&!open)return J({error:'no_lunch',msg:'No estabas en almuerzo.'},400);
+      await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,ty,at,nm,'').run();
+      return J({ok:1,at});
+    }
     let detail='';
-    if(ty==='out'||(ty==='finish'&&last&&last.type==='start')){const st=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();if(st){const h=(Date.parse(at)-Date.parse(st.at))/36e5;if(h>=0&&h<48)detail=h.toFixed(2)}}
+    if(ty==='out'||(ty==='finish'&&last&&last.type==='start')){const st=await DB.prepare("select at from job_events where job_id=? and coalesce(worker_id,'')=? and type='start' order by at desc limit 1").bind(id,wid||'').first();if(st){const h=(Date.parse(at)-Date.parse(st.at))/36e5;if(h>=0&&h<48){let lm=0;const lv=(await DB.prepare("select type,at from job_events where job_id=? and coalesce(worker_id,'')=? and type in ('lunchout','lunchin') and at>=? order by at").bind(id,wid||'',st.at).all()).results||[];let o0=null;for(const e of lv){if(e.type==='lunchout')o0=Date.parse(e.at);else if(o0!=null){lm+=(Date.parse(e.at)-o0)/36e5;o0=null}}
+      if(o0!=null){lm+=(Date.parse(at)-o0)/36e5;await DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,'lunchin',at,nm,'auto').run()}
+      detail=Math.max(0,(await getCfg(env,cid)).lunch_paid?h:h-lm).toFixed(2)}}}
     let glat=null,glng=null,gacc=null,gdist=null,gapprox=false;const la=Number(body.lat),lo=Number(body.lng);
     if(body.lat!=null&&body.lng!=null&&isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180){glat=la;glng=lo;gacc=isFinite(+body.acc)?Math.round(Math.abs(+body.acc)):null;
       const cc=await DB.prepare('select c.id,c.lat,c.lng,c.address from jobs j join clients c on c.id=j.client_id where j.id=? and j.company_id=?').bind(id,cid).first();const sp=await clientSpot(env,cc);if(sp){gdist=hav(glat,glng,sp.lat,sp.lng);gapprox=sp.approx}}
@@ -1155,6 +1168,19 @@ async function api0(req,env,ctx,u,me){
     else await notify(env,ctx,u.origin,cid,({enroute:'🚗 ',start:'🟢 ',out:'🔴 ',finish:'✅ '})[ty]+nm+({enroute:' va en camino',start:' marcó entrada',out:' marcó salida'+(detail?' ('+Math.max(1,Math.round(+detail*60))+' min)':''),finish:' terminó el trabajo'})[ty],(jb?.title||'')+(gdist!=null?(far?' · ⚠️ a '+dtxt+' del trabajo':' · ✅ en el sitio'):glat!=null?'':' · 📍 sin ubicación'),'job-'+id,'work');
     if(ty==='enroute'||ty==='start')ctx.waitUntil(autoMsg(env,cid,id,ty==='start'?'arrive':'enroute',{worker:nm}));
     return J({ok:1,at,hours:detail})}
+  if(t==='jobs'&&sub==='lunch'&&m==='POST'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const wid=String(body.worker_id||''),mins=Math.round(Number(body.minutes));if(!(await owns('workers',wid)))return J({error:'bad_worker'},400);
+    if(!isFinite(mins)||mins<0||mins>480)return J({error:'bad_value',field:'minutes'},400);
+    if((await getCfg(env,cid)).lunch_paid)return J({error:'paid',msg:'El almuerzo se paga en esta empresa; no se resta.'},400);
+    const ou=await DB.prepare("select id,at from job_events where job_id=? and worker_id=? and type='out' order by at desc limit 1").bind(id,wid).first();
+    if(!ou)return J({error:'no_out',msg:'Ese trabajador todavía no marcó salida.'},400);
+    const st=await DB.prepare("select at from job_events where job_id=? and worker_id=? and type='start' and at<=? order by at desc limit 1").bind(id,wid,ou.at).first();
+    if(!st)return J({error:'no_entry'},400);
+    const gross=(Date.parse(ou.at)-Date.parse(st.at))/36e5;if(!(gross>=0&&gross<48))return J({error:'bad_value'},400);
+    await DB.batch([DB.prepare('update job_events set detail=? where id=?').bind(Math.max(0,gross-mins/60).toFixed(2),ou.id),DB.prepare('insert into job_events(id,company_id,job_id,worker_id,type,at,by_name,detail) values(?,?,?,?,?,?,?,?)').bind(uid(),cid,id,wid,'lunchadj',now(),me.name||me.email||'',String(mins))]);
+    return J({ok:1});
+  }
   if(t==='closes'&&m==='POST'&&id){
     const wc=await DB.prepare('select c.*,w.name wname from week_closes c left join workers w on w.id=c.worker_id where c.id=? and c.company_id=?').bind(id,cid).first();
     if(!wc)return J({error:'not_found'},404);
