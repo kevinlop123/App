@@ -469,6 +469,96 @@ const qnum=q=>`Q-${(q.created_at||'').slice(2,4)}${q.id.slice(0,4).toUpperCase()
 
 
 const invNo=n=>'INV-'+String(n).padStart(4,'0');
+
+// ---------- Orden de trabajo, firma y factura automática ----------
+async function mkInvoice(env,cid,jobId,dueDays,notes){
+  const DB=env.DB;
+  const qq=await DB.prepare("select id from quotes where job_id=? and company_id=? and status!='draft' order by version desc limit 1").bind(jobId,cid).first()||await DB.prepare('select id from quotes where job_id=? and company_id=? order by version desc limit 1').bind(jobId,cid).first();
+  if(!qq)return{error:'no_quote',status:400};
+  const ex=await DB.prepare("select id from invoices where job_id=? and company_id=? and status!='void'").bind(jobId,cid).first();if(ex)return{error:'exists',id:ex.id,status:409};
+  const d=await quoteDataBy(env,'id=?',[qq.id]),C=qCalc(d.items,d.q);
+  if(C.total<=0)return{error:'empty_quote',status:400};
+  const snap={lang:d.q.lang,discount:C.disc,tax:C.tp,fee:C.fp,dep:C.dp,terms:d.q.terms||'',items:d.items.filter(incl).map(i=>({description:i.description,detail:i.detail||'',qty:i.qty,price:i.price,disc:i.disc||0}))};
+  const days=Math.max(0,Math.min(365,parseInt(dueDays,10)));const dd=Number.isFinite(days)?days:15;
+  const nx=((await DB.prepare('select max(number) n from invoices where company_id=?').bind(cid).first())||{}).n||0,nid=uid();
+  await DB.prepare('insert into invoices(id,company_id,job_id,quote_id,number,token,status,issued_at,due_at,notes,snap,total) values(?,?,?,?,?,?,?,?,?,?,?,?)').bind(nid,cid,jobId,qq.id,nx+1,tok(),'open',addDays(0),addDays(dd),String(notes||'').slice(0,1000),JSON.stringify(snap),C.total).run();
+  return{id:nid,number:nx+1};
+}
+const woKey=jid=>'wo:'+jid,ptKey=jid=>'pt:'+jid;
+async function woGet(env,jid,create){
+  let r=await env.DB.prepare('select v from settings where k=?').bind(woKey(jid)).first(),o=null;
+  if(r){try{o=JSON.parse(r.v)}catch(e){}}
+  if(!o&&create){o={token:tok()};await env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(woKey(jid),JSON.stringify(o)).run()}
+  return o;
+}
+async function ptToken(env,jid){
+  const r=await env.DB.prepare('select v from settings where k=?').bind(ptKey(jid)).first();if(r)return r.v;
+  const t=tok();await env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(ptKey(jid),t).run();return t;
+}
+async function woSign(env,ctx,origin,cid,jid,name,sig,via){
+  const nm=String(name||'').trim().slice(0,80);
+  if(!nm||!/^data:image\/png;base64,[A-Za-z0-9+/=]{20,}$/.test(String(sig||''))||String(sig).length>120000)return{error:'bad_sign',status:400};
+  const job=await env.DB.prepare('select * from jobs where id=? and company_id=?').bind(jid,cid).first();if(!job)return{error:'not_found',status:404};
+  const o=await woGet(env,jid,true);if(o.signed_at)return{error:'signed',status:409};
+  Object.assign(o,{name:nm,sig,signed_at:now(),via:via||'tech'});
+  await env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind(woKey(jid),JSON.stringify(o)).run();
+  await env.DB.prepare("update jobs set status='terminado',done_at=coalesce(done_at,?) where id=? and company_id=? and status in ('estimado','agendado','proceso')").bind(now(),jid,cid).run();
+  await ptToken(env,jid);
+  let inv=null;try{inv=await mkInvoice(env,cid,jid,15,'')}catch(e){inv=null}
+  const cl=job.client_id?await env.DB.prepare('select name from clients where id=?').bind(job.client_id).first():null;
+  try{await notify(env,ctx,origin,cid,`✍️ ${nm} firmó la orden de trabajo`,`${job.title||''}${cl?' · '+cl.name:''}${inv&&inv.id?' · Factura lista para revisar':''}`,'job-'+jid)}catch(e){}
+  return{ok:1,invoice:inv&&inv.id&&!inv.error?inv.id:null};
+}
+async function woPublic(env,u,token){
+  const rows=((await env.DB.prepare("select k,v from settings where k like 'wo:%'").all()).results||[]);
+  let jid=null,o=null;for(const r of rows){try{const x=JSON.parse(r.v);if(x&&x.token===token){jid=r.k.slice(3);o=x;break}}catch(e){}}
+  if(!jid)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
+  const job=await env.DB.prepare('select * from jobs where id=?').bind(jid).first();if(!job)return HT('Not found',404);
+  const [company,client]=await Promise.all([env.DB.prepare('select * from companies where id=?').bind(job.company_id).first(),job.client_id?env.DB.prepare('select * from clients where id=?').bind(job.client_id).first():null]);
+  const q=await env.DB.prepare("select * from quotes where job_id=? and status!='draft' order by (status='accepted') desc,version desc limit 1").bind(jid).first()||await env.DB.prepare('select * from quotes where job_id=? order by version desc limit 1').bind(jid).first();
+  const items=q?(await env.DB.prepare('select description,detail,qty,optional,selected from quote_items where quote_id=? order by sort').bind(q.id).all()).results.filter(i=>!i.optional||i.selected):[];
+  const es=(client&&client.lang)==='es',col=hexOk(company&&company.color)?company.color:'#2563EB',nm=(company&&company.name)||BRAND;
+  const T=es?{h:'Orden de trabajo',w:'Trabajo',c:'Cliente',a:'Dirección',d:'Fecha',s:'Alcance del trabajo',n:'Notas',sg:'Firma del cliente',sd:'Firmada por',on:' el ',nm:'Nombre completo',sn:'Firma con el dedo aquí',clr:'Borrar',sub:'Firmar y confirmar',ok:'Gracias. El trabajo quedó confirmado.',cf:'Al firmar confirmas que el trabajo se completó a tu satisfacción.',ph:'Fotos del trabajo'}:{h:'Work order',w:'Job',c:'Customer',a:'Address',d:'Date',s:'Scope of work',n:'Notes',sg:'Customer signature',sd:'Signed by',on:' on ',nm:'Full name',sn:'Sign here with your finger',clr:'Clear',sub:'Sign and confirm',ok:'Thank you. The job is confirmed.',cf:'By signing you confirm the work was completed to your satisfaction.',ph:'Job photos'};
+  const when=job.date?new Date(job.date+'T12:00').toLocaleDateString(es?'es-US':'en-US',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+  const logo=company&&company.logo&&/^data:image\/(png|jpe?g);base64,/.test(company.logo)?`<img class="lg" src="${esc(company.logo)}" alt="">`:`<div class="lg ini">${esc(nm.trim().charAt(0).toUpperCase())}</div>`;
+  const signed=!!o.signed_at,pt=signed?(await env.DB.prepare('select v from settings where k=?').bind(ptKey(jid)).first()||{}).v:'';
+  const rows2=items.map(i=>`<li><b>${esc(i.description)}${+i.qty!==1?' × '+(+i.qty):''}</b>${i.detail?`<div class="d">${esc(i.detail)}</div>`:''}</li>`).join('');
+  const sgBox=signed?`<div class="card"><h2>${T.sg}</h2><img class="sg" src="${esc(o.sig)}" alt=""><p class="m">${T.sd} <b>${esc(o.name)}</b>${T.on}${esc(new Date(o.signed_at).toLocaleDateString(es?'es-US':'en-US',{day:'numeric',month:'long',year:'numeric'}))}</p>${pt?`<p><a class="lk" href="/p/${esc(pt)}">${T.ph} →</a></p>`:''}</div>`
+    :`<div class="card"><h2>${T.sg}</h2><p class="m">${T.cf}</p><label>${T.nm}<input id="nm" autocomplete="name" maxlength="80"></label><div class="pad"><canvas id="cv" width="600" height="220" aria-label="${T.sn}"></canvas><span id="hint">${T.sn}</span></div><div class="bt"><button type="button" class="b2" id="clr">${T.clr}</button><button type="button" class="b1" id="go">${T.sub}</button></div><p id="er" class="er"></p></div>`;
+  const script=signed?'':`<script>(()=>{const cv=document.getElementById('cv'),x=cv.getContext('2d'),h=document.getElementById('hint');let d=false,ink=false,lx=0,ly=0;x.lineWidth=3;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#0B1220';
+const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+cv.addEventListener('pointerdown',e=>{d=true;[lx,ly]=pt(e);cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(!d)return;const[a,b]=pt(e);x.beginPath();x.moveTo(lx,ly);x.lineTo(a,b);x.stroke();lx=a;ly=b;ink=true;h.style.display='none';e.preventDefault()});
+const up=()=>{d=false};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+document.getElementById('clr').onclick=()=>{x.clearRect(0,0,cv.width,cv.height);ink=false;h.style.display=''};
+document.getElementById('go').onclick=async()=>{const n=document.getElementById('nm').value.trim(),er=document.getElementById('er');er.textContent='';if(!n||!ink){er.textContent=${JSON.stringify(es?'Escribe tu nombre y firma.':'Enter your name and sign.')};return}
+const b=document.getElementById('go');b.disabled=true;try{const r=await fetch(location.pathname+'/sign',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:n,sig:cv.toDataURL('image/png')})});if(r.ok||r.status===409)location.reload();else{er.textContent=${JSON.stringify(es?'No se pudo guardar. Intenta de nuevo.':'Could not save. Try again.')};b.disabled=false}}catch(e){er.textContent=${JSON.stringify(es?'Sin conexión.':'No connection.')};b.disabled=false}}})()</script>`;
+  return HT(`<!doctype html><html lang="${es?'es':'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${T.h} - ${esc(nm)}</title><style>
+:root{--c:${col};--ink:#0B1220;--mu:#64708a;--ln:#E3E8F2}*{box-sizing:border-box}body{margin:0;background:#F4F6FB;font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink)}
+.w{max-width:600px;margin:0 auto;padding:16px 16px 40px}.hd{display:flex;align-items:center;gap:12px;padding:4px 2px 14px}.lg{width:44px;height:44px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--ln);flex:none}.ini{display:flex;align-items:center;justify-content:center;background:var(--c);color:#fff;font-weight:700;font-size:20px}.hd b{font-size:17px;display:block}.hd span{font-size:13px;color:var(--mu)}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:13px;color:var(--mu);font-weight:600;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}.card{background:#fff;border:1px solid var(--ln);border-radius:16px;padding:18px;margin-top:12px}.k{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EEF2F9}.k:last-child{border:0}.k span{color:var(--mu)}.k b{text-align:right}
+ul{margin:0;padding:0;list-style:none}li{padding:10px 0;border-bottom:1px solid #EEF2F9}li:last-child{border:0}.d{font-size:13px;color:var(--mu);font-weight:400}.m{color:var(--mu);font-size:14px;margin:0 0 12px}label{display:block;font-size:14px;font-weight:600}input{display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid var(--ln);border-radius:12px;font:inherit}
+.pad{position:relative;margin-top:12px;border:1.5px dashed #b6c0d6;border-radius:14px;background:#fff}canvas{display:block;width:100%;height:160px;touch-action:none;border-radius:14px}#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a2adc4;pointer-events:none;font-size:15px}.sg{display:block;max-width:100%;height:110px;object-fit:contain;border:1px solid var(--ln);border-radius:12px;background:#fff}
+.bt{display:flex;gap:10px;margin-top:14px}.b1,.b2{font:inherit;font-weight:700;border-radius:12px;padding:13px 16px;cursor:pointer;border:1.5px solid var(--c)}.b1{background:var(--c);color:#fff;flex:1}.b2{background:#fff;color:var(--c)}.b1:disabled{opacity:.6}.er{color:#dc2626;font-size:14px;margin:10px 0 0}.lk{color:var(--c);font-weight:600;text-decoration:none}
+@media print{body{background:#fff}.bt,.pad{display:none}}
+</style></head><body><div class="w"><div class="hd">${logo}<div><b>${esc(nm)}</b><span>${esc([company&&company.phone,company&&company.email].filter(Boolean).join(' · '))}</span></div></div>
+<h1>${T.h}</h1>
+<div class="card"><div class="k"><span>${T.w}</span><b>${esc(job.title)}</b></div>${client?`<div class="k"><span>${T.c}</span><b>${esc(client.name)}</b></div>`:''}${client&&client.address?`<div class="k"><span>${T.a}</span><b>${esc(client.address)}</b></div>`:''}${when?`<div class="k"><span>${T.d}</span><b>${esc(when)}</b></div>`:''}</div>
+${rows2?`<div class="card"><h2>${T.s}</h2><ul>${rows2}</ul></div>`:''}${job.notes?`<div class="card"><h2>${T.n}</h2><div style="white-space:pre-wrap">${esc(job.notes)}</div></div>`:''}
+${sgBox}</div>${script}</body></html>`);
+}
+async function photoGallery(env,token){
+  const r=await env.DB.prepare("select k from settings where k like 'pt:%' and v=?").bind(token).first();if(!r)return HT('<h1 style="font:20px system-ui;padding:30px">Not found</h1>',404);
+  const jid=r.k.slice(3),job=await env.DB.prepare('select * from jobs where id=?').bind(jid).first();if(!job)return HT('Not found',404);
+  const [company,client,ph]=await Promise.all([env.DB.prepare('select * from companies where id=?').bind(job.company_id).first(),job.client_id?env.DB.prepare('select lang from clients where id=?').bind(job.client_id).first():null,env.DB.prepare('select id from job_photos where job_id=? order by created_at').bind(jid).all().then(x=>x.results)]);
+  const es=(client&&client.lang)==='es',nm=(company&&company.name)||BRAND,col=hexOk(company&&company.color)?company.color:'#2563EB';
+  return HT(`<!doctype html><html lang="${es?'es':'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(job.title)} - ${esc(nm)}</title><style>body{margin:0;background:#F4F6FB;font:15px/1.5 system-ui,sans-serif;color:#0B1220}.w{max-width:760px;margin:0 auto;padding:18px 14px 40px}h1{font-size:20px;margin:0}p{color:#64708a;margin:2px 0 14px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.g img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;background:#e5eaf3;display:block}</style></head><body><div class="w"><h1 style="color:${col}">${esc(nm)}</h1><p>${esc(job.title)} · ${es?'Fotos del trabajo':'Job photos'}</p><div class="g">${ph.map(x=>`<a href="/p/${esc(token)}/${esc(x.id)}" target="_blank" rel="noopener"><img loading="lazy" src="/p/${esc(token)}/${esc(x.id)}" alt=""></a>`).join('')||`<p>${es?'Sin fotos.':'No photos.'}</p>`}</div></div></body></html>`);
+}
+async function photoImage(env,token,pid){
+  const r=await env.DB.prepare("select k from settings where k like 'pt:%' and v=?").bind(token).first();if(!r)return HT('Not found',404);
+  const ph=await env.DB.prepare('select data from job_photos where id=? and job_id=?').bind(pid,r.k.slice(3)).first(),m=ph&&/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(ph.data);if(!m)return HT('Not found',404);
+  const bin=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));return new Response(bin,{headers:{'content-type':m[1],'cache-control':'private,max-age=3600','x-robots-tag':'noindex'}});
+}
 async function invDataBy(env,where,bind){
   const iv=await env.DB.prepare(`select * from invoices where ${where}`).bind(...bind).first();if(!iv)return null;
   const [job,company,pays]=await Promise.all([env.DB.prepare('select * from jobs where id=?').bind(iv.job_id).first(),env.DB.prepare('select * from companies where id=?').bind(iv.company_id).first(),env.DB.prepare('select * from payments where job_id=? order by paid_at').bind(iv.job_id).all().then(r=>r.results)]);
@@ -541,7 +631,7 @@ ${C.disc>0?`<div class="row"><span>${L.disc}</span><span>-${money(C.disc)}</span
 ${d.paid>0?`<div class="row"><span>${es?'Pagado':'Paid'}</span><span>-${money(d.paid)}</span></div><div class="row" style="font-weight:800;color:var(--ink)"><span>${es?'Saldo':'Balance'}</span><span>${money(d.bal)}</span></div>`:''}</div>
 ${d.bal>0&&company.pay_info?`<div class="card"><b>${L.payi}</b><div class="sm">${esc(company.pay_info)}</div></div>`:''}
 ${d.iv.notes?`<div class="card sm">${esc(d.iv.notes)}</div>`:''}
-<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 ${es?'Descargar PDF':'Download PDF'}</a><p class="sm" style="text-align:center;margin-top:18px">${contact}</p></div></body></html>`;
+<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 ${es?'Descargar PDF':'Download PDF'}</a>${d.photoUrl?`<a class="btn" href="${esc(d.photoUrl)}">📷 ${es?'Ver fotos del trabajo':'View job photos'}</a>`:''}<p class="sm" style="text-align:center;margin-top:18px">${contact}</p></div></body></html>`;
 }
 function quotePage(d,env){
   const {q,items,job,client,company,photos}=d,L=I18[q.lang]||I18.en,biz=company.name||BRAND,col=hexOk(company.color)?company.color:'#2563EB';
@@ -876,6 +966,7 @@ async function api(req,env,ctx,u,me){
   const role=me.role||'owner',DB=env.DB,cid=me.company_id,m=req.method,[t,id,sub]=u.pathname.replace('/api/admin/','').split('/');
   const J2=(o,c)=>new Response(JSON.stringify(o),{status:c||200,headers:{'content-type':'application/json'}});
   const inspAll=async()=>((await DB.prepare("select k,v from settings where k like 'insp:%'").all()).results||[]).map(parseInsp).filter(Boolean);
+  const woAll=async()=>((await DB.prepare("select k,v from settings where k like 'wo:%'").all()).results||[]).map(r=>{try{const o=JSON.parse(r.v);return{job_id:r.k.slice(3),token:o.token,signed:!!o.signed_at,name:o.name||'',at:o.signed_at||null}}catch(e){return null}}).filter(Boolean);
   const jobOk=async jid=>jid&&await DB.prepare('select 1 x from jobs where id=? and company_id=?').bind(jid,cid).first();
   const by=async k=>(await DB.prepare('select v from settings where k=?').bind('by:'+k).first()||{}).v;
   const mineJ=async jid=>role==='sales'&&jid&&(await by(jid))===me.id&&await jobOk(jid);
@@ -902,7 +993,7 @@ async function api(req,env,ctx,u,me){
   }
   if(role!=='inspector'&&role!=='sales'){
     const r=await api0(req,env,ctx,u,me);
-    if(t==='bootstrap'&&m==='GET'&&role!=='worker'&&r.ok){const d=await r.json();d.insp=await inspAll();return J2(d)}
+    if(t==='bootstrap'&&m==='GET'&&r.ok){const d=await r.json(),ids=new Set((d.jobs||[]).map(j=>j.id));d.wo=(await woAll()).filter(x=>ids.has(x.job_id));if(role!=='worker')d.insp=await inspAll();return J2(d)}
     return r;
   }
   // ---- inspector y vendedor: lista blanca estricta ----
@@ -921,7 +1012,7 @@ async function api(req,env,ctx,u,me){
       const jids=new Set(out.jobs.map(j=>j.id)),cids=new Set([...out.jobs.map(j=>j.client_id),...owned]);
       out.clients=d.clients.filter(c=>cids.has(c.id));out.quotes=d.quotes.filter(q=>jids.has(q.job_id));
       const qids=new Set(out.quotes.map(q=>q.id));out.items=d.items.filter(i=>qids.has(i.quote_id));out.services=d.services;out.cfg=d.cfg;
-      out.insp=insp.filter(x=>jids.has(x.job_id));
+      out.insp=insp.filter(x=>jids.has(x.job_id));out.wo=(await woAll()).filter(x=>jids.has(x.job_id));
     }
     return J2(out);
   }
@@ -943,6 +1034,7 @@ async function api(req,env,ctx,u,me){
   }
   if(t==='jobs'&&m==='PUT'&&id&&!sub&&await mineJ(id))return api0(req,env,ctx,u,full);
   if(t==='jobs'&&m==='GET'&&sub==='photos'&&await mineJ(id))return api0(req,env,ctx,u,full);
+  if(t==='jobs'&&((sub==='workorder'&&m==='GET')||(sub==='sign'&&m==='POST'))&&await mineJ(id))return api0(req,env,ctx,u,full);
   if(t==='photos'&&m==='POST'){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await mineJ(b.job_id))return api0(req,env,ctx,u,full)}
   if(t==='quotes'&&m==='POST'&&!id){let b={};try{b=JSON.parse(await req.clone().text())}catch(e){}if(await mineJ(b.job_id))return api0(req,env,ctx,u,full);return J2({error:'forbidden'},403)}
   if(t==='quotes'&&id&&['',undefined,'send','pdf'].includes(sub)&&['PUT','POST','GET'].includes(m)){const q=await DB.prepare('select job_id from quotes where id=? and company_id=?').bind(id,cid).first();if(q&&await mineJ(q.job_id))return api0(req,env,ctx,u,full)}
@@ -968,6 +1060,8 @@ async function api0(req,env,ctx,u,me){
       ||(t==='photos'&&m==='POST'&&await mineJob(body.job_id))
       ||(t==='jobs'&&!sub&&m==='PUT'&&id&&await mineJob(id))
       ||(t==='jobs'&&sub==='track'&&m==='POST'&&await mineJob(id))
+      ||(t==='jobs'&&sub==='sign'&&m==='POST'&&await mineJob(id))
+      ||(t==='jobs'&&sub==='workorder'&&m==='GET'&&await mineJob(id))
       ||(t==='closes'&&['approve','dispute'].includes(sub)&&m==='POST');
     if(!okW)return J({error:'forbidden'},403);
     if(t==='jobs'&&m==='PUT'){const ok=['agendado','proceso','terminado'];if(body.status===undefined||!ok.includes(body.status))return J({error:'forbidden'},403);for(const k of Object.keys(body))if(k!=='status')delete body[k]}
@@ -1290,21 +1384,24 @@ DATA (JSON): ${JSON.stringify({clientes_total:cl,por_cobrar_total:Math.round(owe
     }
     if(m==='DELETE'){await DB.prepare('delete from job_photos where id=? and company_id=?').bind(id,cid).run();return J({ok:1})}
   }
+  if(t==='jobs'&&sub==='workorder'&&m==='GET'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    const o=await woGet(env,id,true);return J({token:o.token,url:u.origin+'/w/'+o.token,signed:!!o.signed_at,name:o.name||'',at:o.signed_at||null})
+  }
+  if(t==='jobs'&&sub==='sign'&&m==='POST'){
+    if(!(await owns('jobs',id)))return J({error:'not_found'},404);
+    if(await rlBlocked(env,'sign:'+me.id,60,36e5))return J({error:'slow_down'},429);await rlHit(env,'sign:'+me.id,36e5);
+    const r=await woSign(env,ctx,u.origin,cid,id,body.name,body.sig,'tech');
+    return J(r.error?{error:r.error}:r,r.status||200)
+  }
   if(t==='invoices'){
     const list=async(where,bind)=>{const rows=(await DB.prepare(`select id from invoices where ${where} order by number desc limit 400`).bind(...bind).all()).results,out=[];for(const r of rows){const d=await invDataBy(env,'id=?',[r.id]);if(d)out.push({id:d.iv.id,job_id:d.iv.job_id,job_title:d.job&&d.job.title,client:d.client&&d.client.name,number:d.iv.number,num:d.num,total:d.total,paid:d.paid,bal:d.bal,status:d.st,issued_at:d.iv.issued_at,due_at:d.iv.due_at,sent_at:d.iv.sent_at,viewed_at:d.iv.viewed_at,notes:d.iv.notes||'',token:d.iv.token})}return out};
     if(m==='GET'&&!id)return J(await list('company_id=?',[cid]));
     if(m==='POST'&&!id){
       if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
-      const qq=await DB.prepare("select id from quotes where job_id=? and company_id=? and status!='draft' order by version desc limit 1").bind(body.job_id,cid).first()||await DB.prepare('select id from quotes where job_id=? and company_id=? order by version desc limit 1').bind(body.job_id,cid).first();
-      if(!qq)return J({error:'no_quote'},400);
-      const ex=await DB.prepare("select id from invoices where job_id=? and company_id=? and status!='void'").bind(body.job_id,cid).first();if(ex)return J({error:'exists',id:ex.id},409);
-      const d=await quoteDataBy(env,'id=?',[qq.id]),C=qCalc(d.items,d.q);
-      if(C.total<=0)return J({error:'empty_quote'},400);
-      const snap={lang:d.q.lang,discount:C.disc,tax:C.tp,fee:C.fp,dep:C.dp,terms:d.q.terms||'',items:d.items.filter(incl).map(i=>({description:i.description,detail:i.detail||'',qty:i.qty,price:i.price,disc:i.disc||0}))};
-      const days=Math.max(0,Math.min(365,parseInt(body.due_days,10)));const dd=Number.isFinite(days)?days:15;
-      const nx=((await DB.prepare('select max(number) n from invoices where company_id=?').bind(cid).first())||{}).n||0,nid=uid();
-      await DB.prepare('insert into invoices(id,company_id,job_id,quote_id,number,token,status,issued_at,due_at,notes,snap,total) values(?,?,?,?,?,?,?,?,?,?,?,?)').bind(nid,cid,body.job_id,qq.id,nx+1,tok(),'open',addDays(0),addDays(dd),String(body.notes||'').slice(0,1000),JSON.stringify(snap),C.total).run();
-      return J({id:nid,number:nx+1})
+      const r=await mkInvoice(env,cid,body.job_id,body.due_days,body.notes);
+      if(r.error)return J(r.id?{error:r.error,id:r.id}:{error:r.error},r.status);
+      await ptToken(env,body.job_id);return J({id:r.id,number:r.number})
     }
     if(id){
       if(!(await owns('invoices',id)))return J({error:'not_found'},404);
@@ -1425,6 +1522,15 @@ async function handle(req,env,ctx){
       let ev={};try{ev=JSON.parse(raw)}catch(e){return J({error:'bad_json'},400)}
       if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&ev.data&&ev.data.object){const ses=ev.data.object,iid=ses.metadata&&ses.metadata.invoice_id;if(iid){const iv=await env.DB.prepare('select * from invoices where id=?').bind(iid).first();if(iv){const st=await getStripe(env,iv.company_id);if(st.acct&&st.acct===ev.account)await stripePayRecord(env,ctx,u.origin,iv,ses)}}}
       return J({received:true})}
+    if((r=p.match(/^\/w\/([\w-]+)$/))&&m==='GET')return await woPublic(env,u,r[1]);
+    if((r=p.match(/^\/w\/([\w-]+)\/sign$/))&&m==='POST'){
+      if(await rlBlocked(env,'wos:'+clientIp(req),30,36e5))return J({error:'slow_down'},429);await rlHit(env,'wos:'+clientIp(req),36e5);
+      const row=(((await env.DB.prepare("select k,v from settings where k like 'wo:%'").all()).results)||[]).find(x=>{try{return JSON.parse(x.v).token===r[1]}catch(e){return false}});
+      if(!row)return J({error:'not_found'},404);const jj=await env.DB.prepare('select company_id from jobs where id=?').bind(row.k.slice(3)).first();if(!jj)return J({error:'not_found'},404);
+      let b={};try{b=JSON.parse(await req.text())}catch(e){}
+      const rs=await woSign(env,ctx,u.origin,jj.company_id,row.k.slice(3),b&&b.name,b&&b.sig,'link');return J(rs.error?{error:rs.error}:{ok:1},rs.status||200)}
+    if((r=p.match(/^\/p\/([\w-]+)$/))&&m==='GET')return await photoGallery(env,r[1]);
+    if((r=p.match(/^\/p\/([\w-]+)\/([\w-]+)$/))&&m==='GET')return await photoImage(env,r[1],r[2]);
     if((r=p.match(/^\/i\/([\w-]+)\/pay$/))&&m==='POST'){
       const d=await invDataBy(env,'token=?',[r[1]]);if(!d||d.iv.status==='void')return HT('Not found',404);
       const st=await getStripe(env,d.iv.company_id);if(!env.STRIPE_SECRET_KEY||!st.acct||!st.ok||d.bal<0.5)return HT('<h1 style="font:20px system-ui;padding:30px">Card payments are not available for this invoice.</h1>',400);
@@ -1447,6 +1553,7 @@ async function handle(req,env,ctx){
       const ua=req.headers.get('user-agent')||'';
       if(!BOT.test(ua)){if(!d.iv.viewed_at){await env.DB.prepare('update invoices set viewed_at=? where id=?').bind(now(),d.iv.id).run();await notify(env,ctx,u.origin,d.iv.company_id,`👀 ${d.client?.name||''} abrió la factura ${d.num}`,d.job?.title||'','job-'+d.iv.job_id)}}
       {const st=await getStripe(env,d.iv.company_id);d.pay=!!(env.STRIPE_SECRET_KEY&&st.acct&&st.ok);d.emb=!!(d.pay&&env.STRIPE_PUBLISHABLE_KEY);d.justPaid=u.searchParams.get('paid')==='1'}
+      {const pr=await env.DB.prepare('select v from settings where k=?').bind(ptKey(d.iv.job_id)).first();d.photoUrl=pr?u.origin+'/p/'+pr.v:''}
       return HT(invoicePage(d))}
     if((r=p.match(/^\/i\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await invDataBy(env,'token=?',[r[1]]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d,invMeta(d)),d.num)}
     if((r=p.match(/^\/q\/([\w-]+)\/pdf$/))&&m==='GET'){const d=await quoteData(env,r[1]);if(!d)return HT('Not found',404);return pdfResp(await genPdf(d),qnum(d.q))}

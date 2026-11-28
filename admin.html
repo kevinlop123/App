@@ -799,6 +799,7 @@ html[data-theme=dark] .agenda small{color:#fff!important;opacity:.92}html[data-t
 .bt.strip{grid-column:1/3;min-height:0;gap:8px;cursor:default}.tl{position:relative;height:58px;margin:0 2px;border-bottom:1px solid var(--ln)}.tl u{position:absolute;top:0;bottom:0;border-left:1px dashed var(--ln);text-decoration:none}.tl u em{position:absolute;bottom:-18px;left:-10px;width:20px;text-align:center;font:600 10.5px/1 inherit;font-family:inherit;color:var(--mut);font-style:normal}.tl .blk{position:absolute;top:8px;height:34px;border:0;border-radius:10px;background:var(--c);color:#fff;padding:0 8px;overflow:hidden;text-align:left;cursor:pointer;min-width:30px}.tl .blk span{display:block;font:600 12px/34px inherit;font-family:inherit;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl .now{position:absolute;top:-2px;bottom:0;width:2px;margin-left:-1px;background:#E5484D}.tl .now:before{content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:#E5484D}.bt.strip{padding-bottom:30px}
 .bt.team{grid-column:1/3;min-height:0;gap:6px}.bt.team .tr{display:flex;align-items:center;gap:8px;min-height:34px;font-size:14px}.bt.team .tr b{font-size:14px}.bt.team .tr span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}.bt.team .d{flex:none;width:10px;height:10px;border-radius:50%;background:#f59e0b}.bt.team .d.start{background:#22c55e}.bt.team .d.enroute{animation:tpulse 1.6s ease-in-out infinite}@keyframes tpulse{50%{opacity:.4}}@media(prefers-reduced-motion:reduce){.bt.team .d.enroute{animation:none}}.bt:not(.hero):not(.strip):not(.team){min-height:104px}
 </style>
+<style id="ds31">.sgpad{position:relative;margin-top:12px;border:1.5px dashed #b6c0d6;border-radius:14px;background:#fff}.sgpad canvas{display:block;width:100%;height:170px;touch-action:none;border-radius:14px}.sgpad span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a2adc4;pointer-events:none;font-size:15px}</style>
 </head>
 <body>
 <header id="hd"></header>
@@ -1071,7 +1072,7 @@ function jobView(j){const raw=jobViewRaw(j),i=raw.indexOf('<!--TABS-->');if(i<0)
  const map={'cotizaci':'res','mensajes':'res','agenda':'ag','equipo':'eq','pago al equipo':'eq','fotos':'fo','materiales':'din','pagos':'din','factura':'din'};
  const parts=rest.split(/(?=<h2>)/),B={res:'',eq:'',fo:'',din:'',ag:''};
  parts.forEach(c=>{const m=/^<h2>([^<]*)<\/h2>/.exec(c);let k='res';if(m){const h=m[1].trim().toLowerCase();k=map[Object.keys(map).find(x=>h.startsWith(x))]||'res'}B[k]+=c});
- B.res=B.ag+inspHtml(j)+B.res;const tabs=[['res','Resumen'],['eq','Equipo'],['din','Dinero'],['fo','Fotos']],cur=JT[j.id]&&B[JT[j.id]]!==undefined?JT[j.id]:'res',np=(PH[j.id]||[]).length,nm=D.payments.filter(x=>x.job_id===j.id).length;
+ B.res=B.ag+inspHtml(j)+B.res+woHtml(j);const tabs=[['res','Resumen'],['eq','Equipo'],['din','Dinero'],['fo','Fotos']],cur=JT[j.id]&&B[JT[j.id]]!==undefined?JT[j.id]:'res',np=(PH[j.id]||[]).length,nm=D.payments.filter(x=>x.job_id===j.id).length;
  const cnt={fo:np,din:nm,eq:wk(j).length};
  return head+`<div class="jump jtabs" role="tablist" aria-label="Secciones del trabajo">${tabs.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===cur}" class="${t[0]===cur?'on':''}" data-act="jtab" data-id="${t[0]}">${t[1]}${cnt[t[0]]?` <em>${cnt[t[0]]}</em>`:''}</button>`).join('')}</div><div role="tabpanel">${B[cur]}</div>`+(cur==='res'?del:'')}
 const AVC=['#2563EB','#7c3aed','#0891b2','#16a34a','#d97706','#db2777','#4f46e5','#0d9488'];
@@ -1224,7 +1225,7 @@ function wHome(){const t=iso(new Date()),all=wMine().filter(j=>onDay(j,t)).sort(
 function wList(){const t=iso(new Date()),l=wMine().filter(j=>!j.date||j.end_date>=t||j.date>=t).sort((a,b)=>((a.date||'9')+(a.time||'')).localeCompare((b.date||'9')+(b.time||'')));if(!l.length)return `<div class="wempty"><i>🗓️</i><b>Sin trabajos próximos</b><span>Cuando te asignen uno aparecerá aquí.</span></div>`;
  let h='',last='';for(const j of l){const k=j.date?(j.date<t?t:j.date):'x';if(k!==last){h+=`<h2 class="wh">${k==='x'?'Sin fecha':dayLbl(k)}</h2>`;last=k}h+=wRow(j)}return h}
 function wJob(j){const ev=evOf(j.id),IC2={enroute:'🚗 En camino',start:'🟢 Entrada',out:'🔴 Salida',finish:'✅ Terminó el trabajo',change:'✏️ Cambio'};
- return wBig(j,true)+(cl(j.client_id).phone?`<h2 class="wh">Avisar al cliente</h2><div class="card">${msgBtns(['enroute','arrived','delay'])}</div>`:'')+`<h2 class="wh">Fotos del trabajo</h2><div class="card"><div id="ph" class="ph"><div class="empty">Cargando…</div></div><div class="btns"><button class="btn sm" data-act="addphoto">📷 Agregar foto</button></div><input type="file" id="pf" accept="image/*" multiple style="display:none"></div>
+ return wBig(j,true)+`<h2 class="wh">Orden de trabajo</h2><div class="card">${(WOF(j)||{}).signed?`<div class="row"><div><div class="t">Firmada por ${esc(WOF(j).name)}</div><div class="s">${fdt(WOF(j).at)}</div></div><span class="chip ok">Firmada</span></div>`:`<div class="s">Cuando termines, pide que el cliente firme aquí.</div><div class="btns"><button class="btn sm" data-act="wosign">Firma del cliente</button></div>`}</div>`+(cl(j.client_id).phone?`<h2 class="wh">Avisar al cliente</h2><div class="card">${msgBtns(['enroute','arrived','delay'])}</div>`:'')+`<h2 class="wh">Fotos del trabajo</h2><div class="card"><div id="ph" class="ph"><div class="empty">Cargando…</div></div><div class="btns"><button class="btn sm" data-act="addphoto">📷 Agregar foto</button></div><input type="file" id="pf" accept="image/*" multiple style="display:none"></div>
  ${ev.length?`<h2 class="wh">Mi registro</h2><div class="card">${ev.slice().reverse().map(e=>`<div class="ev">${IC2[e.type]||e.type}${(e.type==='finish'||e.type==='out')&&e.detail?' ('+fh(+e.detail)+')':''} · ${fdt(e.at)}</div>`).join('')}</div>`:''}`}
 function wMe(){const me=D.me||{},wk0=D.workers[0]||{},wp=(D.worker_pay||[]).filter(p=>!p.paid).reduce((s,p)=>s+p.amount,0),since=new Date();since.setDate(since.getDate()-7);const hrs=(D.jev||[]).filter(e=>e.type==='finish'&&e.detail&&(e.worker_id||null)===(me.worker_id||null)&&new Date(e.at.endsWith('Z')?e.at:e.at+'Z')>=since).reduce((s,e)=>s+(+e.detail||0),0);
  return `<div class="wme"><i>${esc((me.name||me.email||'?').trim().charAt(0).toUpperCase())}</i><b>${esc(me.name||me.email||'')}</b><span>${esc(wk0.skill||'Trabajador')} · ${esc(D.company.name||'')}</span></div>
@@ -1234,6 +1235,21 @@ function wMe(){const me=D.me||{},wk0=D.workers[0]||{},wp=(D.worker_pay||[]).filt
 function liveHtml(){const last={};(D.jev||[]).slice().sort((a,b)=>a.at.localeCompare(b.at)).forEach(e=>{if(['start','out','finish'].includes(e.type))last[e.job_id+'|'+(e.worker_id||'')]=e});const on=Object.values(last).filter(e=>e.type==='start');if(!on.length)return '';return `<div class="card live"><div class="t" style="font-size:15px">🟢 Ahora trabajando</div>${on.map(e=>{const j=jb(e.job_id),t=new Date(e.at.endsWith('Z')?e.at:e.at+'Z');return `<div class="kv tap" data-act="job" data-id="${e.job_id}"><span><b>${esc(e.by_name||'')}</b><br><span class="s">${j?esc(j.title):''} · desde ${t.toLocaleTimeString('es-US',{hour:'numeric',minute:'2-digit'})}</span></span><b>${fh((Date.now()-t)/36e5)}</b></div>`}).join('')}</div>`}
 setInterval(()=>{const u=document.getElementById('wtm');if(u&&u.dataset.t)u.textContent=fh((Date.now()-(+u.dataset.t))/36e5)},30000);
 
+
+// ---- orden de trabajo y firma ----
+const WOF=j=>(D.wo||[]).find(x=>x.job_id===j.id);
+function woHtml(j){const w=WOF(j),sg=w&&w.signed;
+ return `<h2>Orden de trabajo</h2><div class="card">${sg?`<div class="row"><div><div class="t">Firmada por ${esc(w.name)}</div><div class="s">${fdt(w.at)}</div></div><span class="chip ok">Firmada</span></div><div class="s" style="margin-top:6px">La factura quedó lista para revisar en la pestaña Dinero.</div>`:`<div class="s">El cliente firma al terminar el trabajo. Al firmar se marca como terminado y se prepara la factura con el enlace a las fotos.</div>`}<div class="btns">${sg?'':'<button class="btn sm" data-act="wosign">Firma del cliente</button>'}<button class="btn sm g" data-act="wolink">Enviar al cliente</button><button class="btn sm g" data-act="woview">Ver orden</button></div></div>`}
+function signSheet(j){const c=cl(j.client_id);
+ sheet(`<div class="t" style="font-size:18px">Firma del cliente</div><div class="s">${esc(j.title)}. Al firmar, el trabajo se marca como terminado y se prepara la factura.</div><label style="margin-top:10px">Nombre de quien firma<input id="sgn" value="${esc(c.name||'')}" autocomplete="off"></label><div class="sgpad"><canvas id="sgc" width="600" height="240" aria-label="Firma"></canvas><span id="sgh">Firma con el dedo aquí</span></div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn g" id="sgx">Borrar</button><button class="btn" id="sgok" style="flex:1">Firmar y terminar</button></div><button class="btn g" id="sgcl" style="width:100%;margin-top:8px">Cancelar</button>`);
+ const cv=$('#sgc'),x=cv.getContext('2d');let dn=false,ink=false,lx=0,ly=0;x.lineWidth=3;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#0B1220';
+ const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+ cv.addEventListener('pointerdown',e=>{dn=true;[lx,ly]=pt(e);cv.setPointerCapture(e.pointerId);e.preventDefault()});
+ cv.addEventListener('pointermove',e=>{if(!dn)return;const[a,b]=pt(e);x.beginPath();x.moveTo(lx,ly);x.lineTo(a,b);x.stroke();lx=a;ly=b;ink=true;$('#sgh').style.display='none';e.preventDefault()});
+ const up=()=>{dn=false};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ $('#sgx').onclick=()=>{x.clearRect(0,0,cv.width,cv.height);ink=false;$('#sgh').style.display=''};
+ $('#sgcl').onclick=()=>$('#sheet').innerHTML='';
+ $('#sgok').onclick=()=>{const n=$('#sgn').value.trim();if(!n||!ink)return toast('Escribe el nombre y pide la firma.');const sig=cv.toDataURL('image/png');$('#sheet').innerHTML='';go(async()=>{try{await api('POST','jobs/'+j.id+'/sign',{name:n,sig});toast('Firmado. Trabajo terminado.')}catch(e){toast(e.message==='signed'?'Esta orden ya está firmada.':'No se pudo guardar la firma.')}})}}
 // ---- inspecciones ----
 const INSPOF=j=>(D.insp||[]).find(x=>x.job_id===j.id);
 const insName=id=>(D.workers.find(w=>w.id===id)||{}).name||'Sin asignar';
@@ -1534,6 +1550,9 @@ document.addEventListener('click',e=>{
  else if(a==='logo'){$('#lf').click();return}
  else if(a==='pdf'){openPdf('/api/admin/quotes/'+id+'/pdf');return}
  else if(a==='invoice'){openPdf('/api/admin/jobs/'+j.id+'/invoice');return}
+ else if(a==='wosign'){if(j)signSheet(j);return}
+ else if(a==='woview'){if(!j)return;const w=window.open('','_blank');api('GET','jobs/'+j.id+'/workorder').then(r=>{if(w)w.location=r.url;else location.href=r.url}).catch(()=>{if(w)w.close();toast('No se pudo abrir la orden.')});return}
+ else if(a==='wolink'){if(!j)return;api('GET','jobs/'+j.id+'/workorder').then(r=>{const c=cl(j.client_id),es=(c.lang||'en')==='es',first=(c.name||'').split(' ')[0];showMsg({c,msg:es?`Hola ${first}, aquí está la orden de trabajo de ${cname()}. Fírmala cuando terminemos: ${r.url}`:`Hi ${first}, here is your ${cname()} work order. Please sign it when the work is done: ${r.url}`,subject:cname()+(es?' — orden de trabajo':' — work order')})}).catch(()=>toast('No se pudo crear el enlace.'));return}
  else if(a==='inspedit'){if(j)inspForm(j);return}
  else if(a==='inspdel'){if(j)go(()=>api('PUT','jobs/'+j.id+'/inspection',{cancel:1}));return}
  else if(a==='iopen'){IV=id;render();return}
@@ -1704,7 +1723,7 @@ d.set.call(this,v)}});sh.hard=()=>d.set.call(sh,'')})();
 (function(){const sh=document.getElementById('sheet');if(!sh)return;let st=null;
 const pan=()=>{const o=sh.firstElementChild;return o&&!o.classList.contains('out')?o.firstElementChild:null};
 const top0=(t,p)=>{for(let e=t;e&&e!==p.parentNode;e=e.parentNode){if(e.nodeType!==1)continue;const o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight+1&&e.scrollTop>0)return false}return true};
-sh.addEventListener('touchstart',e=>{const p=pan();st=null;if(!p||e.touches.length!==1||!p.contains(e.target))return;if(e.target.closest('input,textarea,select,[contenteditable],.maplibregl-map'))return;if(!top0(e.target,p))return;const t=e.touches[0];st={x:t.clientX,y:t.clientY,t:e.timeStamp,p,drag:false,dy:0,ly:t.clientY,lt:e.timeStamp,v:0}},{passive:true});
+sh.addEventListener('touchstart',e=>{const p=pan();st=null;if(!p||e.touches.length!==1||!p.contains(e.target))return;if(e.target.closest('input,textarea,select,[contenteditable],.maplibregl-map,canvas'))return;if(!top0(e.target,p))return;const t=e.touches[0];st={x:t.clientX,y:t.clientY,t:e.timeStamp,p,drag:false,dy:0,ly:t.clientY,lt:e.timeStamp,v:0}},{passive:true});
 sh.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dy=t.clientY-st.y,dx=t.clientX-st.x;
 if(!st.drag){if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>8){st=null;return}if(dy<-6){st=null;return}if(dy<=8)return;if(!top0(e.target,st.p)){st=null;return}st.drag=true;st.p.style.transition='none';sh.firstElementChild.style.transition='none'}
 e.preventDefault();const dt=e.timeStamp-st.lt;if(dt>0)st.v=(t.clientY-st.ly)/dt;st.ly=t.clientY;st.lt=e.timeStamp;
