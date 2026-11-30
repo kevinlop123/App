@@ -57,16 +57,19 @@ ${err?`<div class="e">${esc(err)}</div>`:''}${social}
 <form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80" placeholder="Ej. Lee Home Services"><label>Tipo de trabajo que haces</label><select name="trade" required><option value="">Elige uno…</option>${Object.entries(TRADES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(soc?soc.name:'')}"><label>Correo</label><input name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(soc?soc.email:'')}" ${soc?'readonly':''}>${soc?`<input type="hidden" name="social" value="${esc(soc.token)}"><div class="ok">✓ Correo confirmado con tu cuenta. No necesitas contraseña.</div>`:'<label>Contraseña (mínimo 8 caracteres)</label><div class="pw"><input name="password" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="sh">Mostrar</button></div>'}${env&&env.SIGNUP_CODE?'<label>Código de invitación</label><input name="code" required>':''}<label class="ck"><input type="checkbox" name="agree" required><span>Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></span></label><button class="go">Crear cuenta</button></form>
 <div class="ft">© ${BRAND}</div></div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2);document.querySelectorAll('.sh').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling,h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Ocultar':'Mostrar'})</script></body></html>`};
 const TRADES={handyman:['Handyman / Mantenimiento general',['Reparación general (por hora)','Instalación de TV / repisas','Armado de muebles','Reparación de drywall','Cambio de cerraduras']],plomeria:['Plomería',['Destape de drenaje','Cambio de llave / grifo','Reparación de fuga','Instalación de calentador de agua','Instalación de inodoro']],electricidad:['Electricidad',['Instalación de tomacorriente','Instalación de lámpara / ventilador','Cambio de panel eléctrico','Diagnóstico eléctrico','Instalación de interruptor']],pintura:['Pintura',['Pintura interior (por cuarto)','Pintura exterior','Pintura de gabinetes','Retoque de paredes','Pintura de cerca / deck']],limpieza:['Limpieza',['Limpieza regular','Limpieza profunda','Limpieza de mudanza','Limpieza post-construcción','Limpieza de ventanas']],jardineria:['Jardinería / Landscaping',['Corte de césped','Poda de árboles y arbustos','Instalación de mulch / piedra','Limpieza de jardín','Instalación de riego']],hvac:['A/C y calefacción (HVAC)',['Mantenimiento de A/C','Diagnóstico / reparación de A/C','Instalación de unidad','Carga de refrigerante','Limpieza de ductos']],techos:['Techos',['Reparación de goteras','Reemplazo de tejas','Instalación de techo nuevo','Inspección de techo','Limpieza de canaletas']],pisos:['Pisos y remodelación',['Instalación de piso (por pie²)','Instalación de azulejo','Remodelación de baño','Remodelación de cocina','Reparación de piso']],construccion:['Construcción',['Mano de obra (por hora)','Framing / estructura','Concreto / losa','Ampliación / adición','Permisos y gestión']],otro:['Otro tipo de servicio',[]]};
-const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0,close_on:1,close_dow:5,geo_radius:300,lunch_paid:0};
+const CFG_DEF={trade:'',quote_valid_days:30,default_lang:'en',default_days:'',notif_view:1,notif_resp:1,notif_work:1,quote_message:'',tax_pct:0,fee_pct:0,dep_pct:0,auto_assign:0,auto_enroute:0,auto_arrive:0,auto_email:1,auto_sms:0,close_on:1,close_dow:5,geo_radius:300,lunch_paid:0,fee_auto:0,doc_tpl:'classic',doc_font:'sans',doc_footer:'',doc_lic:1};
 async function getCfg(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('cfg:'+cid).first();let o={};try{o=JSON.parse((r||{}).v||'{}')}catch(e){}return{...CFG_DEF,...o}}
 function cleanCfg(b,cur){const o={...cur};
   if(b.trade!==undefined&&(b.trade===''||TRADES[b.trade]))o.trade=String(b.trade);
   if(b.quote_valid_days!==undefined){const n=Math.round(+b.quote_valid_days);if(n>=1&&n<=365)o.quote_valid_days=n}
   if(b.default_lang!==undefined&&['en','es'].includes(b.default_lang))o.default_lang=b.default_lang;
   if(b.default_days!==undefined&&/^([0-6](,[0-6]){0,6})?$/.test(String(b.default_days)))o.default_days=String(b.default_days);
-  ['close_on','notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms','lunch_paid'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
+  ['close_on','notif_view','notif_resp','notif_work','auto_assign','auto_enroute','auto_arrive','auto_email','auto_sms','lunch_paid','doc_lic','fee_auto'].forEach(k=>{if(b[k]!==undefined)o[k]=+b[k]?1:0});
   [['tax_pct',30],['fee_pct',10],['dep_pct',100]].forEach(([k,mx])=>{if(b[k]!==undefined)o[k]=Math.max(0,Math.min(mx,Math.round((+b[k]||0)*1000)/1000))});
   if(b.close_dow!==undefined){const n=Math.round(+b.close_dow);if(n>=0&&n<=6)o.close_dow=n}
+  if(b.doc_tpl!==undefined&&['classic','modern','minimal'].includes(b.doc_tpl))o.doc_tpl=b.doc_tpl;
+  if(b.doc_font!==undefined&&['sans','serif'].includes(b.doc_font))o.doc_font=b.doc_font;
+  if(b.doc_footer!==undefined)o.doc_footer=String(b.doc_footer).replace(/[\r\n]+/g,' ').trim().slice(0,160);
   if(b.geo_radius!==undefined){const n=Math.round(+b.geo_radius);if(n>=100&&n<=5000)o.geo_radius=n}
   if(b.quote_message!==undefined)o.quote_message=String(b.quote_message||'').slice(0,500);
   return o}
@@ -559,6 +562,9 @@ async function photoImage(env,token,pid){
   const ph=await env.DB.prepare('select data from job_photos where id=? and job_id=?').bind(pid,r.k.slice(3)).first(),m=ph&&/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(ph.data);if(!m)return HT('Not found',404);
   const bin=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));return new Response(bin,{headers:{'content-type':m[1],'cache-control':'private,max-age=3600','x-robots-tag':'noindex'}});
 }
+const docOf=cf=>({tpl:cf.doc_tpl||'classic',font:cf.doc_font||'sans',footer:cf.doc_footer||'',lic:cf.doc_lic===0?0:1});
+async function docCfg(env,cid){return docOf(await getCfg(env,cid))}
+const docCss=(o={})=>(o.font==='serif'?"*{font-family:Georgia,'Times New Roman',serif!important}":'')+(o.tpl==='modern'?'header,.hd{border-bottom:4px solid var(--c)}.hd{padding-bottom:12px}.hero{background:var(--c)!important;color:#fff!important}.hero small,.hero span{color:#ffffffcc!important}.hero b{color:#fff!important}':o.tpl==='minimal'?'.hero{background:#fff!important;color:var(--ink)!important;border:1px solid var(--ln)}.hero small{color:var(--mu)!important}.hero b{color:var(--ink)!important}.pill{background:#F4F6FB!important}':'');
 async function invDataBy(env,where,bind){
   const iv=await env.DB.prepare(`select * from invoices where ${where}`).bind(...bind).first();if(!iv)return null;
   const [job,company,pays]=await Promise.all([env.DB.prepare('select * from jobs where id=?').bind(iv.job_id).first(),env.DB.prepare('select * from companies where id=?').bind(iv.company_id).first(),env.DB.prepare('select * from payments where job_id=? order by paid_at').bind(iv.job_id).all().then(r=>r.results)]);
@@ -569,7 +575,7 @@ async function invDataBy(env,where,bind){
   let st=iv.status==='void'?'void':bal<=0.004&&total>0?'paid':paid>0?'partial':(iv.due_at&&iv.due_at<addDays(0))?'overdue':iv.sent_at?'sent':'open';
   if(st==='partial'&&iv.due_at&&iv.due_at<addDays(0))st='overdue';
   let wo=null;try{const w=await woGet(env,iv.job_id,false);if(w&&w.signed_at&&w.sig)wo={name:w.name,sig:w.sig,at:w.signed_at}}catch(e){}
-  return{iv,q,items,job,client,company:company||{},pays,total,paid,bal,st,wo,num:invNo(iv.number)};
+  return{iv,q,items,job,client,company:company||{},doc:await docCfg(env,iv.company_id),pays,total,paid,bal,st,wo,num:invNo(iv.number)};
 }
 const invMeta=d=>({payments:d.pays,number:d.num,issued:(d.iv.issued_at||'').slice(0,10),due:d.iv.due_at||'',notes:d.iv.notes||''});
 async function quoteDataBy(env,where,bind){
@@ -578,7 +584,7 @@ async function quoteDataBy(env,where,bind){
   const client=job?await env.DB.prepare('select * from clients where id=?').bind(job.client_id).first():null;
   const photos=q.show_photos?(await env.DB.prepare('select data from job_photos where job_id=? and company_id=? order by created_at limit 12').bind(q.job_id,q.company_id).all()).results:[];
   Object.assign(q,await getQx(env,q.id));
-  return{q,items,job,client,company:company||{},photos};
+  return{q,items,job,client,company:company||{},doc:await docCfg(env,q.company_id),photos};
 }
 const quoteData=async(env,token)=>{const d=await quoteDataBy(env,'token=?',[token]);return(!d||d.q.status==='draft')?null:d};
 
@@ -622,7 +628,7 @@ function invoicePage(d){
 .pay{border:2px solid var(--c)}.ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.lock{font-size:13px;color:#15803d;font-weight:600}
 .pb{display:block;width:100%;border:0;background:var(--c);color:#fff;font:600 17px 'Onest',system-ui;border-radius:12px;padding:16px;min-height:52px;cursor:pointer}.pb:disabled{opacity:.6}.pb+.pb{margin-top:10px}.pb.sec{background:#fff;color:var(--c);border:2px solid var(--c)}.dpn{background:#F4F6FB;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px;color:#334155}
 .brands{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}.brands span{font-size:12px;font-weight:500;color:#475569;background:#F4F6FB;border:1px solid var(--ln);border-radius:7px;padding:3px 9px}.pw{text-align:center;font-size:13px;color:#94a3b8;margin:10px 0 0}.pw b{color:#635bff}.er{display:none;text-align:center;color:#b91c1c;font-size:13px;margin:10px 0 0;word-break:break-word}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:#fff;color:#334155;text-decoration:none;border-radius:12px;padding:12px;font-weight:600;margin-top:12px;border:1px solid var(--ln)}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}.hd{animation:rise .5s cubic-bezier(.22,1,.36,1) both}.hero{animation:pop .6s cubic-bezier(.22,1,.36,1) .05s both}.w>.card,.w>.btn{animation:rise .55s cubic-bezier(.22,1,.36,1) .15s both}.w>.card+.card{animation-delay:.22s}.pb,.btn{transition:transform .14s ease-out,opacity .2s}.pb:active,.btn:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.sm{font-size:13px;color:var(--mu);white-space:pre-wrap}.ok{background:#ecfdf5;border-color:#a7f3d0}</style></head><body><div class="w">
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:#fff;color:#334155;text-decoration:none;border-radius:12px;padding:12px;font-weight:600;margin-top:12px;border:1px solid var(--ln)}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}.hd{animation:rise .5s cubic-bezier(.22,1,.36,1) both}.hero{animation:pop .6s cubic-bezier(.22,1,.36,1) .05s both}.w>.card,.w>.btn{animation:rise .55s cubic-bezier(.22,1,.36,1) .15s both}.w>.card+.card{animation-delay:.22s}.pb,.btn{transition:transform .14s ease-out,opacity .2s}.pb:active,.btn:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.sm{font-size:13px;color:var(--mu);white-space:pre-wrap}.ok{background:#ecfdf5;border-color:#a7f3d0}${docCss(d.doc)}</style></head><body><div class="w">
 <div class="hd">${logo}<div><b>${esc(nm)}</b>${company.tagline?`<span>${esc(company.tagline)}</span>`:''}</div></div>
 <div class="hero"><small>${es?'Factura':'Invoice'} ${esc(d.num)}</small><h1>${esc(client?.name||'')}</h1><div class="big">${money(d.bal)}</div><span class="pill">${stTxt}</span>${d.iv.due_at&&d.bal>0?`<small> &nbsp;${es?'Vence':'Due'} ${esc(d.iv.due_at)}</small>`:''}</div>
 ${d.justPaid?`<div class="card ok"><b>✅ ${es?'¡Pago recibido! Gracias.':'Payment received. Thank you!'}</b></div>`:''}
@@ -633,7 +639,7 @@ ${d.paid>0?`<div class="row"><span>${es?'Pagado':'Paid'}</span><span>-${money(d.
 ${d.wo?`<div class="card"><div class="sm" style="margin-bottom:6px">${es?'Trabajo recibido y firmado':'Work received and signed'}</div><img src="${esc(d.wo.sig)}" alt="" style="max-width:220px;max-height:80px;display:block"><div class="sm" style="margin-top:6px"><b>${esc(d.wo.name)}</b> · ${esc((d.wo.at||'').slice(0,10))}</div></div>`:''}
 ${d.bal>0&&company.pay_info?`<div class="card"><b>${L.payi}</b><div class="sm">${esc(company.pay_info)}</div></div>`:''}
 ${d.iv.notes?`<div class="card sm">${esc(d.iv.notes)}</div>`:''}
-<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 ${es?'Descargar PDF':'Download PDF'}</a>${d.photoUrl?`<a class="btn" href="${esc(d.photoUrl)}">📷 ${es?'Ver fotos del trabajo':'View job photos'}</a>`:''}<p class="sm" style="text-align:center;margin-top:18px">${contact}</p></div></body></html>`;
+<a class="btn" href="/i/${esc(d.iv.token)}/pdf">📄 ${es?'Descargar PDF':'Download PDF'}</a>${d.photoUrl?`<a class="btn" href="${esc(d.photoUrl)}">📷 ${es?'Ver fotos del trabajo':'View job photos'}</a>`:''}<p class="sm" style="text-align:center;margin-top:18px">${contact}${d.doc&&d.doc.footer?'<br>'+esc(d.doc.footer):''}</p></div></body></html>`;
 }
 function quotePage(d,env){
   const {q,items,job,client,company,photos}=d,L=I18[q.lang]||I18.en,biz=company.name||BRAND,col=hexOk(company.color)?company.color:'#2563EB';
@@ -658,7 +664,7 @@ h1{font-size:22px;font-weight:700;line-height:1.25;margin-top:2px}h2{font-size:1
 .tot{display:flex;justify-content:space-between;font-size:20px;font-weight:700;margin-top:12px}.sm{font-size:13px;color:var(--mu);margin:8px 0}label{display:block;font-size:14px;color:var(--mu);margin-top:8px;font-weight:500}
 input,textarea{width:100%;padding:13px;border:1px solid #cfd7e6;border-radius:10px;font-size:16px;margin-top:4px;background:#fff}.b{display:block;width:100%;border:0;border-radius:12px;padding:15px;min-height:52px;font-size:16px;font-weight:600;margin-top:10px;cursor:pointer}.ok{background:var(--c);color:#fff}.no{background:#c62828;color:#fff}.ghost{background:#fff;border:1px solid #cfd7e6;color:#334155}
 .res{padding:16px;border-radius:12px;background:#ecfdf5;font-size:15px}.res.no{background:#fdecea;color:#222}.er{color:#c62828;font-size:14px;margin-top:8px}a.pdf{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-size:14px;color:var(--c);font-weight:600;text-decoration:none}.its{margin-top:6px}.it{padding:14px 0;border-bottom:1px solid #EEF2F9}.it:last-child{border-bottom:0}.it.off{opacity:.45}.ih{display:flex;gap:10px;align-items:flex-start;font-size:15px}.am{font-weight:700;white-space:nowrap}.dt{font-size:14px;color:#4b5563;margin-top:6px;line-height:1.5;white-space:pre-wrap}.tag{font-size:12px;font-weight:600;background:${col}1a;color:var(--ink);padding:2px 9px;border-radius:99px;white-space:nowrap}.ck{display:flex;gap:10px;align-items:flex-start;margin:0;color:var(--ink);font-size:15px}.ck input{width:22px;height:22px;margin:0}.sums{margin-top:10px;font-size:14px;color:#4b5563}.sums div{display:flex;justify-content:space-between;padding:3px 0}
-.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;z-index:9}.bar .tb{font-size:12px;color:var(--mu);font-weight:600}.bar b{font-size:20px;font-weight:700}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}.w>.card{animation:rise .55s cubic-bezier(.22,1,.36,1) both}.w>.card:nth-of-type(2){animation-delay:.07s}.w>.card:nth-of-type(3){animation-delay:.14s}.w>.card:nth-of-type(n+4){animation-delay:.2s}.bar{animation:rise .5s cubic-bezier(.22,1,.36,1) .3s both}.b{transition:transform .14s ease-out,opacity .2s}.b:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.bar .b{margin:0;flex:1;max-width:260px;margin-left:auto}</style></head><body>
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;z-index:9}.bar .tb{font-size:12px;color:var(--mu);font-weight:600}.bar b{font-size:20px;font-weight:700}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}.w>.card{animation:rise .55s cubic-bezier(.22,1,.36,1) both}.w>.card:nth-of-type(2){animation-delay:.07s}.w>.card:nth-of-type(3){animation-delay:.14s}.w>.card:nth-of-type(n+4){animation-delay:.2s}.bar{animation:rise .5s cubic-bezier(.22,1,.36,1) .3s both}.b{transition:transform .14s ease-out,opacity .2s}.b:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.bar .b{margin:0;flex:1;max-width:260px;margin-left:auto}${docCss(d.doc)}</style></head><body>
 <header><div class="w">${company.logo?`<img src="${esc(company.logo)}" alt="">`:''}<b>${esc(biz)}</b></div></header><div class="w">
 <div class="card"><h2>${L.title} ${qnum(q)}</h2><h1>${esc(job?.title)}</h1>${fest(job,L)?`<p class="sm">⏱ ${L.est}: ${esc(fest(job,L))}</p>`:''}<p class="sm">${L.for}: ${esc(client?.name)}${client?.address?' · '+esc(client.address):''}</p>
 ${hasOpt&&open&&!expired?`<p class="sm" style="margin-top:12px"><b>${L.pickopt}</b></p>`:''}<div class="its">${items.map(i=>{const inc=incl(i),la=lineAmt(i);return `<div class="it${i.optional&&!inc&&!open?' off':''}"><div class="ih"><div style="flex:1">${i.optional&&open&&!expired?`<label class="ck"><input type="checkbox" class="opt" value="${i.id}" data-a="${la}"> <b>${esc(i.description)}</b></label>`:`<b>${esc(i.description)}</b>`}${i.optional?` <span class="tag">${L.opt}${!open?' · '+(inc?L.incl:L.notincl):''}</span>`:''}</div><div class="am">${money(la)}</div></div>${i.detail?`<p class="dt">${esc(i.detail)}</p>`:''}<p class="sm">${i.qty} × ${money(i.price)}${i.disc>0?` · ${L.disc}: -${money(i.disc)}`:''}</p></div>`}).join('')}</div>
@@ -669,7 +675,7 @@ ${photos&&photos.length?`<div class="card"><h2>${L.photos}</h2><div class="ph">$
 ${company.pay_info?`<div class="card"><h2>${L.payi}</h2><p style="font-size:14px;white-space:pre-wrap">${esc(company.pay_info)}</p></div>`:''}
 ${q.terms?`<div class="card"><h2>${L.terms}</h2><p style="font-size:14px;white-space:pre-wrap">${esc(q.terms)}</p></div>`:''}
 <div class="card">${action}</div>
-<p class="sm" style="text-align:center;margin-top:16px">${contact?contact+'<br>':''}${company.license?esc(company.license)+'<br>':''}${company.insurance?esc(company.insurance)+'<br>':''}<span style="opacity:.7">${L.made} ${BRAND}</span></p></div>${open&&!expired?`<div style="height:84px"></div><div class="bar"><div><div class="tb">${L.total}</div><b id="tb">${money(total)}</b></div><button class="b ok" id="go">${L.approve}</button></div><script>(function(){var base=${C.sub},disc=${C.disc},tp=${C.tp},fp=${C.fp},dp=${C.dp},m=function(n){return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};function up(){var s=base;document.querySelectorAll('.opt:checked').forEach(function(x){s+=+x.dataset.a});var b0=Math.max(0,s-Math.min(s,disc)),tx=Math.round(b0*tp)/100,fe=Math.round((b0+tx)*fp)/100,t=Math.round((b0+tx+fe)*100)/100,e;document.getElementById('sb').textContent=m(s);if(e=document.getElementById('tx'))e.textContent=m(tx);if(e=document.getElementById('fe'))e.textContent=m(fe);if(e=document.getElementById('dp'))e.textContent=m(Math.min(t,Math.round(t*dp)/100));document.getElementById('tt').textContent=m(t);document.getElementById('tb').textContent=m(t)}document.querySelectorAll('.opt').forEach(function(x){x.onchange=up});document.getElementById('go').onclick=function(){var n=document.getElementById('nm');n.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(function(){n.focus()},400)}})()</script>`:''}</body></html>`;
+<p class="sm" style="text-align:center;margin-top:16px">${contact?contact+'<br>':''}${!d.doc||d.doc.lic?`${company.license?esc(company.license)+'<br>':''}${company.insurance?esc(company.insurance)+'<br>':''}`:''}${d.doc&&d.doc.footer?esc(d.doc.footer)+'<br>':''}<span style="opacity:.7">${L.made} ${BRAND}</span></p></div>${open&&!expired?`<div style="height:84px"></div><div class="bar"><div><div class="tb">${L.total}</div><b id="tb">${money(total)}</b></div><button class="b ok" id="go">${L.approve}</button></div><script>(function(){var base=${C.sub},disc=${C.disc},tp=${C.tp},fp=${C.fp},dp=${C.dp},m=function(n){return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};function up(){var s=base;document.querySelectorAll('.opt:checked').forEach(function(x){s+=+x.dataset.a});var b0=Math.max(0,s-Math.min(s,disc)),tx=Math.round(b0*tp)/100,fe=Math.round((b0+tx)*fp)/100,t=Math.round((b0+tx+fe)*100)/100,e;document.getElementById('sb').textContent=m(s);if(e=document.getElementById('tx'))e.textContent=m(tx);if(e=document.getElementById('fe'))e.textContent=m(fe);if(e=document.getElementById('dp'))e.textContent=m(Math.min(t,Math.round(t*dp)/100));document.getElementById('tt').textContent=m(t);document.getElementById('tb').textContent=m(t)}document.querySelectorAll('.opt').forEach(function(x){x.onchange=up});document.getElementById('go').onclick=function(){var n=document.getElementById('nm');n.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(function(){n.focus()},400)}})()</script>`:''}</body></html>`;
 }
 
 // ---------- PDF ----------
@@ -677,39 +683,42 @@ const pdfClean=s=>String(s??'').normalize('NFC').replace(/[‘’]/g,"'").replac
 async function genPdf(d,inv){
   const {q,items,job,client,company}=d,L=I18[q.lang]||I18.en;
   const pdf=await PDFDocument.create();
-  const F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
+  const doc=d.doc||{tpl:'classic',font:'sans',footer:'',lic:1},serif=doc.font==='serif';
+  const F=await pdf.embedFont(serif?StandardFonts.TimesRoman:StandardFonts.Helvetica),B=await pdf.embedFont(serif?StandardFonts.TimesRomanBold:StandardFonts.HelveticaBold);
   const hex=hexOk(company.color)?company.color:'#2563EB',r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
   const col=rgb(r,g,b),tint=rgb(r+(1-r)*.92,g+(1-g)*.92,b+(1-b)*.92),ink=rgb(.13,.14,.17),mut=rgb(.42,.45,.5),line=rgb(.88,.89,.91),white=rgb(1,1,1);
   const W=612,H=792,M=44;let page=pdf.addPage([W,H]),y=H;
   const T=(s,x,yy,o={})=>{const f=o.font||F,size=o.size||10;s=pdfClean(s);const w=f.widthOfTextAtSize(s,size);page.drawText(s,{x:o.align==='right'?x-w:o.align==='center'?x-w/2:x,y:yy,size,font:f,color:o.color||ink})};
   const wrap=(s,f,size,maxW)=>{const out=[];for(const para of pdfClean(s).split('\n')){let cur='';for(const w of para.split(' ')){const t=cur?cur+' '+w:w;if(f.widthOfTextAtSize(t,size)>maxW&&cur){out.push(cur);cur=w}else cur=t}out.push(cur)}return out};
   // Encabezado
-  page.drawRectangle({x:0,y:H-112,width:W,height:112,color:col});
+  const tp=doc.tpl,hc=tp==='classic'?white:tp==='modern'?col:ink;
+  if(tp==='classic')page.drawRectangle({x:0,y:H-112,width:W,height:112,color:col});
+  else if(tp==='modern')page.drawRectangle({x:0,y:H-14,width:W,height:14,color:col});
   let drewLogo=false;
   if(company.logo){try{
     const m=String(company.logo).match(/^data:image\/(png|jpe?g);base64,(.+)$/);
     if(m){const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));const img=m[1]==='png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);
       const sc=Math.min(150/img.width,62/img.height),w=img.width*sc,h=img.height*sc;
-      page.drawRectangle({x:M,y:H-56-h/2-8,width:w+16,height:h+16,color:white});page.drawImage(img,{x:M+8,y:H-56-h/2,width:w,height:h});drewLogo=true}
+      if(tp==='classic'){page.drawRectangle({x:M,y:H-56-h/2-8,width:w+16,height:h+16,color:white});page.drawImage(img,{x:M+8,y:H-56-h/2,width:w,height:h})}else page.drawImage(img,{x:M,y:H-56-h/2,width:w,height:h});drewLogo=true}
   }catch(e){}}
-  if(!drewLogo)T(company.name||BRAND,M,H-62,{size:22,font:B,color:white});
-  T((inv?L.inv:L.title).toUpperCase(),W-M,H-52,{size:22,font:B,color:white,align:'right'});
-  T(inv?(inv.number||'INV-'+qnum(q).slice(2)):qnum(q),W-M,H-72,{size:10,color:white,align:'right'});
-  T((inv?(inv.issued||now()):(q.sent_at||q.created_at||now())).slice(0,10),W-M,H-86,{size:10,color:white,align:'right'});
-  if(inv&&inv.due)T((q.lang==='es'?'Vence: ':'Due: ')+inv.due,W-M,H-100,{size:10,font:B,color:white,align:'right'});
+  if(!drewLogo)T(company.name||BRAND,M,H-62,{size:22,font:B,color:hc});
+  T((inv?L.inv:L.title).toUpperCase(),W-M,H-52,{size:22,font:B,color:hc,align:'right'});
+  T(inv?(inv.number||'INV-'+qnum(q).slice(2)):qnum(q),W-M,H-72,{size:10,color:tp==='classic'?white:ink,align:'right'});
+  T((inv?(inv.issued||now()):(q.sent_at||q.created_at||now())).slice(0,10),W-M,H-86,{size:10,color:tp==='classic'?white:mut,align:'right'});
+  if(inv&&inv.due)T((q.lang==='es'?'Vence: ':'Due: ')+inv.due,W-M,H-100,{size:10,font:B,color:tp==='classic'?white:ink,align:'right'});
   y=H-142;
   // Cliente / Empresa
   T(L.for.toUpperCase(),M,y,{size:8,font:B,color:mut});
   T(client?.name||'',M,y-16,{size:12,font:B});
   let ly=y-30;for(const s of [client?.address,client?.phone,client?.email].filter(Boolean)){T(s,M,ly,{size:9.5,color:mut});ly-=12}
   const cx=W/2+30;T((company.name||'').toUpperCase(),cx,y,{size:8,font:B,color:mut});
-  let ry=y-16;for(const s of [company.address,company.phone,company.email,company.website,company.license,company.insurance].filter(Boolean)){for(const ln of wrap(s,F,9.5,W-M-cx)){T(ln,cx,ry,{size:9.5,color:ink});ry-=12}}
+  let ry=y-16;for(const s of [company.address,company.phone,company.email,company.website,...(doc.lic?[company.license,company.insurance]:[])].filter(Boolean)){for(const ln of wrap(s,F,9.5,W-M-cx)){T(ln,cx,ry,{size:9.5,color:ink});ry-=12}}
   y=Math.min(ly,ry)-14;
   page.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:1.5,color:col});y-=26;
   for(const ln of wrap(job?.title||'',B,15,W-M*2)){T(ln,M,y,{size:15,font:B});y-=19}
   if(fest(job,L)){T(`${L.est}: ${fest(job,L)}`,M,y,{size:10,color:mut});y-=14}
   y-=8;
-  const cols={desc:M+10,qty:W-M-185,unit:W-M-100,amt:W-M-10},tableHead=()=>{page.drawRectangle({x:M,y:y-18,width:W-M*2,height:24,color:tint});
+  const cols={desc:M+10,qty:W-M-185,unit:W-M-100,amt:W-M-10},tableHead=()=>{if(tp==='minimal')page.drawLine({start:{x:M,y:y-18},end:{x:W-M,y:y-18},thickness:1,color:line});else page.drawRectangle({x:M,y:y-18,width:W-M*2,height:24,color:tint});
     T(L.desc,cols.desc,y-9,{size:8.5,font:B,color:col});T(L.qty,cols.qty,y-9,{size:8.5,font:B,color:col,align:'right'});T(L.unit,cols.unit,y-9,{size:8.5,font:B,color:col,align:'right'});T(L.amount,cols.amt,y-9,{size:8.5,font:B,color:col,align:'right'});y-=30};
   const newPage=()=>{page=pdf.addPage([W,H]);y=H-56};
   tableHead();
@@ -777,6 +786,7 @@ async function genPdf(d,inv){
   pages.forEach((p,i)=>{p.drawLine({start:{x:M,y:36},end:{x:W-M,y:36},thickness:.6,color:line});
     const f=pdfClean(`${L.made} ${BRAND}`);p.drawText(f,{x:M,y:22,size:8,font:F,color:mut});
     const pg=`${i+1} / ${pages.length}`;p.drawText(pg,{x:W-M-F.widthOfTextAtSize(pg,8),y:22,size:8,font:F,color:mut})});
+  if(doc.footer){const fs=pdf.getPages();fs.forEach((pg,i)=>{const t=pdfClean(doc.footer),w=F.widthOfTextAtSize(t,8.5);pg.drawText(t,{x:(W-w)/2,y:38,size:8.5,font:F,color:mut})})}
   return await pdf.save();
 }
 const pdfResp=(bytes,name)=>new Response(bytes,{headers:{'content-type':'application/pdf','content-disposition':`inline; filename="${pdfClean(name).replace(/[^\w.-]+/g,'_')}.pdf"`,'cache-control':'no-store'}});
@@ -1267,6 +1277,14 @@ async function api0(req,env,ctx,u,me){
       const l=await stripeV2(env,'POST','core/account_links',{account:st.acct,use_case:{type:'account_onboarding',account_onboarding:{configurations:['merchant'],refresh_url:u.origin+'/admin#stripe',return_url:u.origin+'/admin#stripe-done'}}});return J({url:l.url})}catch(e){return J({error:'stripe_failed',detail:String(e.message).slice(0,300),msg:String(e.message).slice(0,300)},502)}}
     if(id==='disconnect'&&m==='POST'){await DB.prepare('delete from settings where k=?').bind('stripe:'+cid).run();return J({ok:1})}
   }
+  if(t==='docpreview'&&m==='GET'){
+    const co=(await DB.prepare('select * from companies where id=?').bind(cid).first())||{},cf=await getCfg(env,cid),g=k=>u.searchParams.get(k),es=cf.default_lang==='es';
+    const doc=docOf({...cf,doc_tpl:['classic','modern','minimal'].includes(g('tpl'))?g('tpl'):cf.doc_tpl,doc_font:['sans','serif'].includes(g('font'))?g('font'):cf.doc_font,doc_footer:g('footer')!==null?String(g('footer')).slice(0,160):cf.doc_footer,doc_lic:g('lic')!==null?(+g('lic')?1:0):cf.doc_lic});
+    const q={id:'ejemplo0',version:1,lang:es?'es':'en',discount:0,tax:+cf.tax_pct||0,fee:0,dep:0,status:'draft',created_at:now(),valid_until:addDays(30),terms:'',message:''};
+    const items=[{id:'a',description:es?'Instalación de lámpara de techo':'Ceiling light installation',detail:es?'Incluye materiales y mano de obra.':'Includes materials and labor.',qty:1,price:180,disc:0,optional:0,selected:1},{id:'b',description:es?'Reparación de fuga en cocina':'Kitchen leak repair',detail:'',qty:2,price:95,disc:0,optional:0,selected:1}];
+    const job={title:es?'Ejemplo de trabajo':'Sample job'},client={name:es?'Cliente de ejemplo':'Sample Client',address:'123 Main St',phone:'(555) 123-4567',email:'cliente@ejemplo.com'};
+    const inv=g('kind')==='inv'?{number:'INV-0001',issued:addDays(0),due:addDays(15),payments:[],notes:''}:undefined;
+    return pdfResp(await genPdf({q,items,job,client,company:co,doc},inv),'ejemplo')}
   if(t==='cfg'&&m==='PUT'){const cur=await getCfg(env,cid),nx=cleanCfg(body,cur);await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify(nx)).run();return J({ok:1,cfg:nx})}
   if(t==='company'&&m==='PUT'){
     const ks=['name','phone','email','address','license','color','logo','terms_en','terms_es','pay_info','pay_dow','website','insurance','tagline'].filter(k=>body[k]!==undefined);
@@ -1496,7 +1514,7 @@ DATA (JSON): ${JSON.stringify({clientes_total:cl,por_cobrar_total:Math.round(owe
       if(!(await owns('jobs',body.job_id)))return J({error:'bad_job'},400);
       const v=(await DB.prepare('select max(version) v from quotes where job_id=?').bind(body.job_id).first()).v||0,qid=uid();
       await DB.batch([DB.prepare('insert into quotes(id,company_id,job_id,version,token,lang,terms,message,valid_until,discount) values(?,?,?,?,?,?,?,?,?,?)').bind(qid,cid,body.job_id,v+1,tok(),body.lang==='es'?'es':'en',typeof body.terms==='object'?'':String(body.terms||'').slice(0,4000),typeof body.message==='object'?'':String(body.message||'').slice(0,2000),/^\d{4}-\d{2}-\d{2}$/.test(String(body.valid_until||''))?body.valid_until:addDays((await getCfg(env,cid)).quote_valid_days||30),money0(body.discount)),...quoteItemsStmts(env,qid,body.items)]);
-      {const cf=await getCfg(env,cid);await setQx(env,qid,{tax:body.tax!==undefined?body.tax:cf.tax_pct,fee:body.fee!==undefined?body.fee:0,dep:body.dep!==undefined?body.dep:cf.dep_pct})}
+      {const cf=await getCfg(env,cid);await setQx(env,qid,{tax:body.tax!==undefined?body.tax:cf.tax_pct,fee:body.fee!==undefined?body.fee:(cf.fee_auto?(+cf.fee_pct||3):0),dep:body.dep!==undefined?body.dep:cf.dep_pct})}
       return J({id:qid});
     }
     const q=await DB.prepare('select * from quotes where id=? and company_id=?').bind(id,cid).first();if(!q)return J({error:'not_found'},404);
