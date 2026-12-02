@@ -127,7 +127,8 @@ async function doSignup(req,env,u){
     env.DB.prepare('insert into companies(id,name,email,terms_en,terms_es) values(?,?,?,?,?)').bind(cid,company,email,TERMS_EN,TERMS_ES),
     env.DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt) values(?,?,?,?,?,?)').bind(id,cid,email,name,await hashPw(pw,salt),salt),
     env.DB.prepare('insert into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify({trade})),
-    ...TRADES[trade][1].map(n=>env.DB.prepare('insert into services(id,company_id,name,price) values(?,?,?,0)').bind(uid(),cid,n))]);
+    ...TRADES[trade][1].map(n=>env.DB.prepare('insert into services(id,company_id,name,price) values(?,?,?,0)').bind(uid(),cid,n)),
+    ...(env.BILLING_ENFORCE==='1'?[env.DB.prepare('insert into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify({plan:'team',status:'trial',trial_end:Date.now()+14*864e5,cus:'',sub:'',interval:'',upd:Date.now()}))]:[])]);
   return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,{id,company_id:cid},u.protocol==='https:')}});
 }
 
@@ -605,6 +606,21 @@ async function ckBranding(env,cid,acct,st){try{const co=(await env.DB.prepare('s
 async function ckSession(env,body,bs,acct){if(bs){try{return await stripeReq(env,'POST','checkout/sessions',{...body,branding_settings:bs},acct,CK_VER)}catch(e){}}
   return await stripeReq(env,'POST','checkout/sessions',body,acct,CK_VER)}
 async function getStripe(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('stripe:'+cid).first();try{return JSON.parse((r||{}).v||'{}')}catch(e){return{}}}
+const PLANS={solo:{n:'Solo',users:1,m:25,y:250},team:{n:'Equipo',users:5,m:39,y:390},biz:{n:'Negocio',users:15,m:50,y:500,extra:5}};
+const BILL_ST=['early','trial','active','past_due','canceled'];
+async function getBill(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('bill:'+cid).first();let b={};try{b=JSON.parse((r||{}).v||'{}')}catch(e){}return{plan:b.plan||'early',status:b.status||'early',trial_end:b.trial_end||0,cus:b.cus||'',sub:b.sub||'',interval:b.interval||'',upd:b.upd||0}}
+const putBill=(env,cid,b)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify(b)).run();
+const billLimit=b=>b.plan==='early'?null:(PLANS[b.plan]||PLANS.solo).users;
+const billState=b=>b.plan==='early'||b.status==='early'?'early':(b.status==='trial'&&b.trial_end&&b.trial_end<Date.now()?'trial_expired':b.status);
+async function billCheckUser(env,cid){if(env.BILLING_ENFORCE!=='1')return null;const b=await getBill(env,cid),st=billState(b);if(st==='early')return null;
+  if(['trial_expired','canceled','past_due'].includes(st))return{error:'plan_inactive',msg:st==='trial_expired'?'Tu prueba terminó. Elige un plan para agregar personas.':'Tu suscripción no está al día. Actualízala para agregar personas.'};
+  const n=(await env.DB.prepare('select count(*) n from users where company_id=?').bind(cid).first()).n,lim=billLimit(b);
+  if(n>=lim)return{error:'plan_limit',limit:lim,plan:b.plan,msg:'Tu plan '+PLANS[b.plan].n+' incluye '+lim+(lim===1?' usuario':' usuarios')+'. Pasa a un plan más grande para agregar más.'};return null}
+async function billFromSub(env,ev){const sb=ev.data.object,md=sb.metadata||{},cid=md.cid;if(!cid||!PLANS[md.plan])return;
+  if(!(await env.DB.prepare('select 1 x from companies where id=?').bind(cid).first()))return;const cur=await getBill(env,cid),at=(ev.created||0)*1000;if(at&&cur.upd>at)return;
+  const map={trialing:'trial',active:'active',past_due:'past_due',unpaid:'past_due',incomplete:'past_due',canceled:'canceled',incomplete_expired:'canceled'};
+  const st=ev.type.endsWith('.deleted')?'canceled':(map[sb.status]||cur.status);
+  await putBill(env,cid,{plan:md.plan,status:st,trial_end:sb.trial_end?sb.trial_end*1000:0,cus:String(sb.customer||cur.cus||''),sub:String(sb.id||''),interval:md.interval||cur.interval,upd:at||Date.now()})}
 const setStripe=(env,cid,o)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('stripe:'+cid,JSON.stringify(o)).run();
 async function stripePayRecord(env,ctx,origin,iv,session){
   if(!session||session.payment_status!=='paid'||!session.metadata||session.metadata.invoice_id!==iv.id)return false;
@@ -614,8 +630,8 @@ async function stripePayRecord(env,ctx,origin,iv,session){
   const d=await invDataBy(env,'id=?',[iv.id]);if(d&&d.bal<=0.004&&d.job&&d.job.status!=='cobrado')await env.DB.prepare("update jobs set status='cobrado' where id=?").bind(iv.job_id).run();
   await notify(env,ctx,origin,iv.company_id,`💳 ${(d&&d.client&&d.client.name)||'Un cliente'} pagó ${money(amt)} con tarjeta`,`${(d&&d.num)||''} · ${(d&&d.job&&d.job.title)||''}`,'job-'+iv.job_id,'resp');
   return true}
-async function stripeSigOk(env,raw,hdr){if(!env.STRIPE_WEBHOOK_SECRET||!hdr)return false;const parts=Object.fromEntries(hdr.split(',').map(x=>x.split('=')));const t=parts.t,v1=parts.v1;if(!t||!v1||Math.abs(Date.now()/1000-(+t))>300)return false;
-  const key=await crypto.subtle.importKey('raw',enc.encode(env.STRIPE_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(t+'.'+raw)));return safeEq([...sig].map(b=>b.toString(16).padStart(2,'0')).join(''),v1)}
+async function stripeSigOk(env,raw,hdr){if(!hdr)return false;const parts=Object.fromEntries(hdr.split(',').map(x=>x.split('=')));const t=parts.t,v1=parts.v1;if(!t||!v1||Math.abs(Date.now()/1000-(+t))>300)return false;
+  for(const sec of [env.STRIPE_WEBHOOK_SECRET,env.STRIPE_BILLING_WEBHOOK_SECRET]){if(!sec)continue;const key=await crypto.subtle.importKey('raw',enc.encode(sec),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(t+'.'+raw)));if(safeEq([...sig].map(b=>b.toString(16).padStart(2,'0')).join(''),v1))return true}return false}
 function invoicePage(d){
   const {iv,q,items,job,client,company}=d,L=I18[q.lang]||I18.en,es=q.lang==='es',col=hexOk(company.color)?company.color:'#2563EB',C=qCalc(items,q);
   const stTxt={paid:es?'Pagada':'Paid',partial:es?'Pago parcial':'Partially paid',overdue:es?'Vencida':'Overdue',open:es?'Pendiente':'Due',sent:es?'Pendiente':'Due',void:es?'Anulada':'Void'}[d.st];
@@ -1129,7 +1145,7 @@ async function api0(req,env,ctx,u,me){
     if(!okW)return J({error:'forbidden'},403);
     if(t==='jobs'&&m==='PUT'){const ok=['agendado','proceso','terminado'];if(body.status===undefined||!ok.includes(body.status))return J({error:'forbidden'},403);for(const k of Object.keys(body))if(k!=='status')delete body[k]}
   }
-  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||(t==='cfg'&&m==='PUT')||t==='stripe'||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
+  if(role==='office'&&(t==='users'||(t==='ai'&&(id==='key'||id==='prompt'||id==='model'))||(t==='company'&&m==='PUT')||(t==='cfg'&&m==='PUT')||t==='stripe'||t==='billing'||t==='export'||t==='import'||t==='request-link'))return J({error:'forbidden'},403);
   if(t==='password'&&m==='PUT'){
     const r=await DB.prepare('select * from users where id=?').bind(me.id).first(),np=String(body.new||'');
     if(!r||!safeEq(await hashPw(String(body.current||''),r.salt),r.pw_hash))return J({error:'wrong_password'},400);
@@ -1145,6 +1161,7 @@ async function api0(req,env,ctx,u,me){
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return J({error:'bad_email'},400);
       if(pw.length<8)return J({error:'short_password'},400);
       if(await DB.prepare('select 1 x from users where email=?').bind(email).first())return J({error:'email_taken'},409);
+      {const bl=await billCheckUser(env,cid);if(bl)return J(bl,403)}
       let wid=null;if(rl!=='office'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
       const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),nid=uid();
       await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();if(sp&&sp.extra.length)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+nid,JSON.stringify(sp.extra)).run();return J({id:nid});
@@ -1284,12 +1301,23 @@ async function api0(req,env,ctx,u,me){
     if(m==='POST'&&id==='seen'){const rows=(await DB.prepare("select k,v from settings where k like ?").bind('tk:'+cid+':%').all()).results||[];for(const r of rows){try{const o=JSON.parse(r.v);if(o.uid===me.id&&o.reply&&o.seen===false){o.seen=true;await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),r.k).run()}}catch(e){}}return J({ok:1})}
     if(!staff)return J({error:'forbidden'},403);
     if(m==='GET'&&id==='inbox'){const rows=(await DB.prepare("select k,v from settings where k like 'tk:%' order by substr(k,instr(substr(k,4),':')+4) desc limit 200").all()).results||[];return J({tickets:rows.map(r=>{try{return{key:r.k,...JSON.parse(r.v)}}catch(e){return null}}).filter(Boolean).sort((x,y)=>String(y.at).localeCompare(String(x.at)))})}
-    if(m==='GET'&&id==='companies'){const rows=(await DB.prepare("select c.id,c.name,c.created_at,(select count(*) from users u where u.company_id=c.id) users,(select u.email from users u where u.company_id=c.id order by u.created_at limit 1) owner,(select count(*) from clients x where x.company_id=c.id) clients,(select count(*) from jobs x where x.company_id=c.id) jobs,(select count(*) from invoices x where x.company_id=c.id) invoices,(select max(at) from job_events x where x.company_id=c.id) last_at from companies c order by c.created_at desc limit 300").all()).results||[],off=new Set(((await DB.prepare("select k from settings where k like 'off:%'").all()).results||[]).map(r=>r.k.slice(4)));return J({companies:rows.map(x=>({...x,off:off.has(x.id)}))})}
+    if(m==='POST'&&id==='plan'){const c=String(body.cid||''),pl=String(body.plan||''),st=String(body.status||'');if(!(await DB.prepare('select 1 x from companies where id=?').bind(c).first()))return J({error:'not_found'},404);if(!(pl==='early'||PLANS[pl])||!BILL_ST.includes(st))return J({error:'bad_plan'},400);const cur=await getBill(env,c),td=Math.max(0,Math.min(60,+body.trial_days||0));await putBill(env,c,{...cur,plan:pl,status:pl==='early'?'early':st,trial_end:st==='trial'?Date.now()+(td||14)*864e5:0,upd:Date.now()});return J({ok:1})}
+    if(m==='GET'&&id==='companies'){const rows=(await DB.prepare("select c.id,c.name,c.created_at,(select count(*) from users u where u.company_id=c.id) users,(select u.email from users u where u.company_id=c.id order by u.created_at limit 1) owner,(select count(*) from clients x where x.company_id=c.id) clients,(select count(*) from jobs x where x.company_id=c.id) jobs,(select count(*) from invoices x where x.company_id=c.id) invoices,(select max(at) from job_events x where x.company_id=c.id) last_at from companies c order by c.created_at desc limit 300").all()).results||[],off=new Set(((await DB.prepare("select k from settings where k like 'off:%'").all()).results||[]).map(r=>r.k.slice(4)));const bl={};((await DB.prepare("select k,v from settings where k like 'bill:%'").all()).results||[]).forEach(r=>{try{bl[r.k.slice(5)]=JSON.parse(r.v)}catch(e){}});return J({companies:rows.map(x=>{const b=bl[x.id]||{};return{...x,off:off.has(x.id),plan:b.plan||'early',pstatus:b.status||'early',trial_end:b.trial_end||null,limit:b.plan&&PLANS[b.plan]?PLANS[b.plan].users:null}})})}
     if(id==='backups'&&m==='GET'){const last=await DB.prepare("select v from settings where k='bk:last'").first();let list=[];if(env.BACKUPS){const ls=await env.BACKUPS.list({prefix:'backups/'});list=(ls.objects||[]).map(o=>({key:o.key,size:o.size,at:o.uploaded})).sort((a,b)=>String(b.at).localeCompare(String(a.at)))}return J({bucket:!!env.BACKUPS,last:last?JSON.parse(last.v):null,list})}
     if(id==='backups'&&m==='POST'){try{return J({ok:1,...await backupRun(env)})}catch(e){return J({error:'backup_failed',msg:String(e.message||e).slice(0,200)},500)}}
     if(id==='backup-get'&&m==='GET'){const k=String(u.searchParams.get('key')||'');if(!/^backups\/[\d-]+\.json\.gz$/.test(k)||!env.BACKUPS)return J({error:'bad_key'},400);const o=await env.BACKUPS.get(k);if(!o)return J({error:'not_found'},404);return new Response(o.body,{headers:{'content-type':'application/gzip','content-disposition':'attachment; filename="operix-'+k.slice(8)+'"','cache-control':'no-store'}})}
     if(m==='POST'&&id==='suspend'){const c=String(body.cid||'');if(!/^[\w-]+$/.test(c)||c===cid)return J({error:'bad'},400);if(body.off)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('off:'+c,'1').run();else await DB.prepare('delete from settings where k=?').bind('off:'+c).run();return J({ok:1})}
     if(m==='POST'&&id==='reply'){const k=String(body.key||'');if(!/^tk:[\w-]+:\d{14}:[\w-]+$/.test(k))return J({error:'bad_key'},400);const r=await DB.prepare('select v from settings where k=?').bind(k).first();if(!r)return J({error:'not_found'},404);const o=JSON.parse(r.v),txt=String(body.reply||'').trim().slice(0,2000);if(txt){o.reply=txt;o.rat=new Date().toISOString();o.seen=false}if(body.close!==undefined)o.st=body.close?'closed':'open';await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),k).run();return J({ok:1})}
+    return J({error:'not_found'},404)}
+  if(t==='billing'){
+    const b=await getBill(env,cid),used=(await DB.prepare('select count(*) n from users where company_id=?').bind(cid).first()).n,open=env.BILLING_CHECKOUT==='1'&&!!env.STRIPE_SECRET_KEY;
+    if(m==='GET'&&!id)return J({plan:b.plan,status:b.status,state:billState(b),trial_end:b.trial_end||null,interval:b.interval,limit:billLimit(b),used,enforce:env.BILLING_ENFORCE==='1',open,portal:!!(open&&b.cus),plans:PLANS});
+    if(m==='POST'&&id==='checkout'){if(!open)return J({error:'not_open'},400);const pn=PLANS[body.plan];if(!pn)return J({error:'bad_plan'},400);const iv=body.interval==='year'?'year':'month';
+      try{if(!b.cus){const co=await DB.prepare('select name from companies where id=?').bind(cid).first(),c=await stripeReq(env,'POST','customers',{email:me.email,name:(co||{}).name||'',metadata:{cid}});b.cus=c.id;await putBill(env,cid,b)}
+        const td=b.status==='trial'&&b.trial_end>Date.now()?Math.max(1,Math.ceil((b.trial_end-Date.now())/864e5)):0;
+        const ses=await stripeReq(env,'POST','checkout/sessions',{mode:'subscription',customer:b.cus,client_reference_id:cid,line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:(iv==='year'?pn.y:pn.m)*100,recurring:{interval:iv},product_data:{name:'OPERIX '+pn.n}}}],subscription_data:{metadata:{cid,plan:body.plan,interval:iv},...(td?{trial_period_days:td}:{})},metadata:{cid,plan:body.plan},success_url:u.origin+'/admin?billing=ok',cancel_url:u.origin+'/admin?billing=cancel',allow_promotion_codes:true});
+        return J({url:ses.url})}catch(e){return J({error:'stripe_error',msg:String(e.message||e).slice(0,200)},502)}}
+    if(m==='POST'&&id==='portal'){if(!open||!b.cus)return J({error:'not_open'},400);try{const ps=await stripeReq(env,'POST','billing_portal/sessions',{customer:b.cus,return_url:u.origin+'/admin'});return J({url:ps.url})}catch(e){return J({error:'stripe_error',msg:String(e.message||e).slice(0,200)},502)}}
     return J({error:'not_found'},404)}
   if(t==='stripe'){
     const st=await getStripe(env,cid),conf=!!env.STRIPE_SECRET_KEY;
@@ -1639,6 +1667,7 @@ async function handle(req,env,ctx){
     if(p==='/stripe/webhook'&&m==='POST'){const raw=await req.text();if(!(await stripeSigOk(env,raw,req.headers.get('stripe-signature'))))return J({error:'bad_signature'},400);
       let ev={};try{ev=JSON.parse(raw)}catch(e){return J({error:'bad_json'},400)}
       if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&ev.data&&ev.data.object){const ses=ev.data.object,iid=ses.metadata&&ses.metadata.invoice_id;if(iid){const iv=await env.DB.prepare('select * from invoices where id=?').bind(iid).first();if(iv){const st=await getStripe(env,iv.company_id);if(st.acct&&st.acct===ev.account)await stripePayRecord(env,ctx,u.origin,iv,ses)}}}
+      if(/^customer\.subscription\.(created|updated|deleted)$/.test(ev.type)&&ev.data&&ev.data.object&&!ev.account){try{await billFromSub(env,ev)}catch(e){}}
       return J({received:true})}
     if((r=p.match(/^\/w\/([\w-]+)$/))&&m==='GET')return await woPublic(env,u,r[1]);
     if((r=p.match(/^\/w\/([\w-]+)\/sign$/))&&m==='POST'){
