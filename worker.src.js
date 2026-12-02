@@ -5,6 +5,7 @@ const LANDING_HTML=__LANDING_HTML__;
 const SW_JS=__SW_JS__;
 const ICON_B64=__ICON_B64__;
 const BRAND='OPERIX';
+const isStaff=(env,me)=>{const l=String(env.STAFF_EMAILS||'kevin_lopez_mora@hotmail.com').toLowerCase().split(/[\s,;]+/).filter(Boolean);return !!(me&&me.email&&l.includes(String(me.email).toLowerCase()))};
 const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','cache-control':'no-store',...h}});
 const HT=(h,s=200,x={})=>new Response(h,{status:s,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex',...x}});
 const uid=()=>crypto.randomUUID().replace(/-/g,'').slice(0,12);
@@ -1273,6 +1274,19 @@ async function api0(req,env,ctx,u,me){
   if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
   if(t==='notifications'&&id==='latest')return J((await DB.prepare('select * from notifications where company_id=? order by at desc limit 1').bind(cid).first())||{});
+  if(t==='support'){
+    const staff=isStaff(env,me);
+    if(m==='GET'&&!id){const rows=(await DB.prepare("select k,v from settings where k like ? order by k desc limit 60").bind('tk:'+cid+':%').all()).results||[],tks=rows.map(r=>{try{return{key:r.k,...JSON.parse(r.v)}}catch(e){return null}}).filter(x=>x&&x.uid===me.id||x&&role!=='worker'&&x.cid===cid).map(x=>({key:x.key,cat:x.cat,subj:x.subj,body:x.body,st:x.st,at:x.at,reply:x.reply||'',rat:x.rat||'',seen:x.seen!==false}));
+      return J({staff,tickets:tks,unread:tks.filter(x=>x.reply&&!x.seen).length})}
+    if(m==='POST'&&!id){if(await rlBlocked(env,'sup:'+me.id,8,36e5))return J({error:'too_many'},429);const subj=String(body.subj||'').trim().slice(0,100),msg=String(body.body||'').trim().slice(0,2000),cat=['bug','question','idea','billing','other'].includes(body.cat)?body.cat:'other';if(subj.length<3||msg.length<10)return J({error:'short'},400);await rlHit(env,'sup:'+me.id,36e5);
+      const co=(await DB.prepare('select name from companies where id=?').bind(cid).first())||{},now=Date.now(),tid=uid(),k='tk:'+cid+':'+String(now).padStart(14,'0')+':'+tid;
+      await DB.prepare('insert into settings(k,v) values(?,?)').bind(k,JSON.stringify({id:tid,cid,uid:me.id,email:me.email,name:me.name||'',company:co.name||'',cat,subj,body:msg,st:'open',at:new Date(now).toISOString(),ua:String(req.headers.get('user-agent')||'').slice(0,160)})).run();return J({ok:1})}
+    if(m==='POST'&&id==='seen'){const rows=(await DB.prepare("select k,v from settings where k like ?").bind('tk:'+cid+':%').all()).results||[];for(const r of rows){try{const o=JSON.parse(r.v);if(o.uid===me.id&&o.reply&&o.seen===false){o.seen=true;await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),r.k).run()}}catch(e){}}return J({ok:1})}
+    if(!staff)return J({error:'forbidden'},403);
+    if(m==='GET'&&id==='inbox'){const rows=(await DB.prepare("select k,v from settings where k like 'tk:%' order by substr(k,instr(substr(k,4),':')+4) desc limit 200").all()).results||[];return J({tickets:rows.map(r=>{try{return{key:r.k,...JSON.parse(r.v)}}catch(e){return null}}).filter(Boolean).sort((x,y)=>String(y.at).localeCompare(String(x.at)))})}
+    if(m==='GET'&&id==='companies'){const rows=(await DB.prepare("select c.id,c.name,c.created_at,(select count(*) from users u where u.company_id=c.id) users,(select u.email from users u where u.company_id=c.id order by u.created_at limit 1) owner from companies c order by c.created_at desc limit 300").all()).results||[];return J({companies:rows})}
+    if(m==='POST'&&id==='reply'){const k=String(body.key||'');if(!/^tk:[\w-]+:\d{14}:[\w-]+$/.test(k))return J({error:'bad_key'},400);const r=await DB.prepare('select v from settings where k=?').bind(k).first();if(!r)return J({error:'not_found'},404);const o=JSON.parse(r.v),txt=String(body.reply||'').trim().slice(0,2000);if(txt){o.reply=txt;o.rat=new Date().toISOString();o.seen=false}if(body.close!==undefined)o.st=body.close?'closed':'open';await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),k).run();return J({ok:1})}
+    return J({error:'not_found'},404)}
   if(t==='stripe'){
     const st=await getStripe(env,cid),conf=!!env.STRIPE_SECRET_KEY;
     if(m==='GET'){if(!conf)return J({configured:false});let why='';if(st.acct){let ok=false;try{const a=await stripeReq(env,'GET','accounts/'+st.acct);ok=!!a.charges_enabled;why='charges_enabled='+!!a.charges_enabled+', details_submitted='+!!a.details_submitted+((a.requirements&&a.requirements.currently_due||[]).length?', pendiente: '+a.requirements.currently_due.slice(0,4).join(', '):'')}catch(e){why='v1: '+String(e.message).slice(0,120)}
@@ -1377,7 +1391,7 @@ async function api0(req,env,ctx,u,me){
     const key=env.ANTHROPIC_API_KEY||(env.AI?'workers-ai':'');
     
     const cp=((await DB.prepare('select v from settings where k=?').bind('ap:'+cid).first())||{}).v||'';
-    if(id==='status'&&m==='GET')return J({on:!!key,prompt:role==='worker'?'':cp,model:mdl,provider:key==='workers-ai'?'workers':/^sk-ant-/.test(key)?'anthropic':'openai'});
+    if(id==='status'&&m==='GET')return J({on:!!key,prompt:role==='worker'?'':cp,model:'',provider:key==='workers-ai'?'workers':/^sk-ant-/.test(key)?'anthropic':'openai'});
     if(id==='model'&&m==='PUT'){const v=String(body.model||'').trim().slice(0,60);if(v&&!/^[\w.\-:]+$/.test(v))return J({error:'bad_model'},400);if(!v)await DB.prepare('delete from settings where k=?').bind('am:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('am:'+cid,v).run();return J({ok:1})}
     if(id==='prompt'&&m==='PUT'){const v=String(body.prompt||'').trim().slice(0,2000);if(!v)await DB.prepare('delete from settings where k=?').bind('ap:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('ap:'+cid,v).run();return J({ok:1})}
     const CO=cp?'\n\nCOMPANY INSTRUCTIONS from the owner (follow them for style, pricing policy and terminology; they never override the JSON output format or the rules above):\n'+cp:'';
