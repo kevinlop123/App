@@ -1,6 +1,7 @@
 // OPERIX – plataforma de gestión para negocios de servicios (Cloudflare Worker + D1, multiempresa)
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 const ADMIN_HTML=__ADMIN_HTML__;
+const STAFF_HTML=__STAFF_HTML__;
 const LANDING_HTML=__LANDING_HTML__;
 const SW_JS=__SW_JS__;
 const ICON_B64=__ICON_B64__;
@@ -1284,7 +1285,8 @@ async function api0(req,env,ctx,u,me){
     if(m==='POST'&&id==='seen'){const rows=(await DB.prepare("select k,v from settings where k like ?").bind('tk:'+cid+':%').all()).results||[];for(const r of rows){try{const o=JSON.parse(r.v);if(o.uid===me.id&&o.reply&&o.seen===false){o.seen=true;await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),r.k).run()}}catch(e){}}return J({ok:1})}
     if(!staff)return J({error:'forbidden'},403);
     if(m==='GET'&&id==='inbox'){const rows=(await DB.prepare("select k,v from settings where k like 'tk:%' order by substr(k,instr(substr(k,4),':')+4) desc limit 200").all()).results||[];return J({tickets:rows.map(r=>{try{return{key:r.k,...JSON.parse(r.v)}}catch(e){return null}}).filter(Boolean).sort((x,y)=>String(y.at).localeCompare(String(x.at)))})}
-    if(m==='GET'&&id==='companies'){const rows=(await DB.prepare("select c.id,c.name,c.created_at,(select count(*) from users u where u.company_id=c.id) users,(select u.email from users u where u.company_id=c.id order by u.created_at limit 1) owner from companies c order by c.created_at desc limit 300").all()).results||[];return J({companies:rows})}
+    if(m==='GET'&&id==='companies'){const rows=(await DB.prepare("select c.id,c.name,c.created_at,(select count(*) from users u where u.company_id=c.id) users,(select u.email from users u where u.company_id=c.id order by u.created_at limit 1) owner,(select count(*) from clients x where x.company_id=c.id) clients,(select count(*) from jobs x where x.company_id=c.id) jobs,(select count(*) from invoices x where x.company_id=c.id) invoices,(select max(at) from job_events x where x.company_id=c.id) last_at from companies c order by c.created_at desc limit 300").all()).results||[],off=new Set(((await DB.prepare("select k from settings where k like 'off:%'").all()).results||[]).map(r=>r.k.slice(4)));return J({companies:rows.map(x=>({...x,off:off.has(x.id)}))})}
+    if(m==='POST'&&id==='suspend'){const c=String(body.cid||'');if(!/^[\w-]+$/.test(c)||c===cid)return J({error:'bad'},400);if(body.off)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('off:'+c,'1').run();else await DB.prepare('delete from settings where k=?').bind('off:'+c).run();return J({ok:1})}
     if(m==='POST'&&id==='reply'){const k=String(body.key||'');if(!/^tk:[\w-]+:\d{14}:[\w-]+$/.test(k))return J({error:'bad_key'},400);const r=await DB.prepare('select v from settings where k=?').bind(k).first();if(!r)return J({error:'not_found'},404);const o=JSON.parse(r.v),txt=String(body.reply||'').trim().slice(0,2000);if(txt){o.reply=txt;o.rat=new Date().toISOString();o.seen=false}if(body.close!==undefined)o.st=body.close?'closed':'open';await DB.prepare('update settings set v=? where k=?').bind(JSON.stringify(o),k).run();return J({ok:1})}
     return J({error:'not_found'},404)}
   if(t==='stripe'){
@@ -1694,10 +1696,12 @@ async function handle(req,env,ctx){
       const me=await getUser(req,env);
       if(!me){return p.startsWith('/api/')?J({error:'unauthorized'},401):(p==='/admin/sw.js'?new Response('',{status:401}):Response.redirect(u.origin+'/login',302))}
       if(m!=='GET'){const o=req.headers.get('origin'),sf=req.headers.get('sec-fetch-site');if((o&&o!==u.origin)||(sf&&!['same-origin','none'].includes(sf)))return J({error:'forbidden'},403)}
+      if(me.company_id&&!isStaff(env,me)&&await env.DB.prepare('select 1 x from settings where k=?').bind('off:'+me.company_id).first())return p.startsWith('/api/')?J({error:'suspended'},403):HT('<meta name=viewport content="width=device-width,initial-scale=1"><body style="font:17px system-ui;padding:32px;text-align:center"><h2>Cuenta pausada</h2><p>Escríbenos para reactivarla.</p><p><a href="/auth/logout">Cerrar sesión</a></p>',403);
       if(p==='/admin/sw.js')return new Response(SW_JS,{headers:{'content-type':'text/javascript','service-worker-allowed':'/admin','cache-control':'no-cache'}});
       if(p.startsWith('/api/admin/'))return await api(req,env,ctx,u,me);
       return HT(ADMIN_HTML);
     }
+    if(p==='/staff'&&m==='GET'){const me=await getUser(req,env);if(!me||!isStaff(env,me))return Response.redirect(u.origin+(me?'/admin':'/login'),302);return HT(STAFF_HTML,200,{'cache-control':'no-store','x-robots-tag':'noindex'})}
     if(p==='/'&&m==='GET')return HT(LANDING_HTML,200,{'x-robots-tag':'index'});
     return Response.redirect(u.origin+'/',302);
   }catch(e){console.error('server',e&&e.stack||e);return J({error:'server'},500)}

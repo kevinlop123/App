@@ -9,9 +9,6 @@ const p=await ctx.newPage();p.on('pageerror',e=>{fails++;console.log('PE',e.mess
 await p.evaluate(()=>supportSheet());await p.waitForTimeout(500);
 await p.fill('#ss1','No me deja enviar la cotización');await p.fill('#sb1','Toco enviar en el iPad y no pasa nada.');await p.click('#sx1');await p.waitForTimeout(800);
 let t=await p.locator('#sheet').innerText();ok(/En espera/.test(t)&&/No me deja enviar/.test(t),'ticket visible: '+t.slice(0,120));
-ok(/Bandeja/.test(t),'staff ve bandeja');
-await p.click('#sst');await p.waitForTimeout(700);await p.fill('[data-r]','Ya lo arreglamos, prueba otra vez.');await p.click('[data-send]');await p.waitForTimeout(800);
-t=await p.locator('#sheet').innerText();ok(/Respuesta:/.test(t),'respuesta en bandeja');
-await p.screenshot({path:'/tmp/shots/soporte-bandeja.png'});
+ok(/Panel staff/.test(t),'staff ve link al panel');
 await p.evaluate(()=>supportSheet());await p.waitForTimeout(500);await p.screenshot({path:'/tmp/shots/soporte.png'});
 console.log(fails?'FAILS':'ALL OK');await b.close();setTimeout(()=>process.exit(0),200)
