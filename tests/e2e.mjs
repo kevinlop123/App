@@ -3,7 +3,9 @@ process.env.STRIPE_SECRET_KEY='sk_test_fake';process.env.STRIPE_WEBHOOK_SECRET='
 let SESSION_AMT=0,INV_ID='';const stripeCalls=[];const realFetch=globalThis.fetch;
 globalThis.fetch=async(url,init)=>{url=String(url);const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});
   if(url.startsWith('https://api.stripe.com/v2/')){const p=url.slice(26);stripeCalls.push(['V2',init.method,p]);if(p==='core/accounts')return J({id:'acct_T1'});if(p==='core/account_links')return J({url:'https://connect.stripe.com/setup/x'});if(p.startsWith('core/accounts/'))return J({id:'acct_T1',configuration:{merchant:{capabilities:{card_payments:{status:'active'}}}}});return new Response('{}',{status:404})}
-  if(url.startsWith('https://api.stripe.com/v1/')){const p=url.slice(26),body=init&&init.body?decodeURIComponent(String(init.body)):'';stripeCalls.push(['V1',init.method,p,body]);
+  if(url.startsWith('https://files.stripe.com/v1/files')){stripeCalls.push(['FILE',init.method,'files',init.body instanceof FormData?init.body.get('purpose'):'',init.headers['stripe-account']]);return J({id:'file_logo1'})}
+  if(url.startsWith('https://api.stripe.com/v1/')){const p=url.slice(26),body=init&&init.body?decodeURIComponent(String(init.body)):'';stripeCalls.push(['V1',init.method,p,body,(init.headers||{})['stripe-version']]);
+    if(p==='account_sessions')return J({client_secret:'acctsess_secret'});
     if(p==='accounts/acct_T1')return J({id:'acct_T1',charges_enabled:true,details_submitted:true});
     if(p==='checkout/sessions')return J({id:'cs_test_1',client_secret:'cs_secret',url:'https://checkout.stripe.com/c/pay/cs_test_1'});
     if(p==='checkout/sessions/cs_test_1')return J({id:'cs_test_1',payment_status:'paid',amount_total:SESSION_AMT,metadata:{invoice_id:INV_ID}});
@@ -83,8 +85,18 @@ r=await A('GET','stripe/status');ok(r.j.ok===true&&r.j.connected===true,'stripe 
 pg=await text('/i/'+iv.token);ok(/pbtn/.test(pg.t)&&/Powered by/.test(pg.t),'botón pago con tarjeta + Powered by Stripe');
 ok(!/id="pdep"/.test(pg.t),'sin botón depósito si ya hay pago');
 stripeCalls.length=0;r=await raw('/i/'+iv.token+'/pay-session',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});rj=await r.json();ok(r.status===200&&rj.client_secret&&rj.pk==='pk_test_fake'&&rj.acct==='acct_T1','pay-session embebido',rj);
-const body1=(stripeCalls.find(c=>c[2]==='checkout/sessions')||[])[3]||'';ok(/unit_amount\]=89695/.test(body1),'monto = saldo (896.95)',body1.match(/unit_amount\]=\d+/));
-r=await raw('/i/'+iv.token+'/pay',{method:'POST'});ok(r.status===303&&/checkout\.stripe\.com/.test(r.headers.get('location')||''),'pay hosted redirige',r.status);
+const ck1=stripeCalls.find(c=>c[2]==='checkout/sessions')||[];const body1=ck1[3]||'';
+ok(ck1[4]==='2025-09-30.clover','checkout usa version clover',ck1[4]);ok(/ui_mode=embedded_page/.test(body1),'ui_mode embedded_page',body1.slice(0,80));
+ok(/branding_settings\[display_name\]=/.test(body1)&&/branding_settings\[button_color\]=#[0-9A-Fa-f]{6}/.test(body1),'branding nombre+color',body1.match(/branding_settings[^&]*/g));
+r=await A('PUT','company',{logo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='});
+stripeCalls.length=0;r=await raw('/i/'+iv.token+'/pay-session',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+const fl=stripeCalls.find(c=>c[0]==='FILE'),ck2=stripeCalls.find(c=>c[2]==='checkout/sessions');ok(fl&&fl[3]==='business_logo'&&fl[4]==='acct_T1','logo subido a stripe (business_logo, cuenta conectada)',fl);
+ok(ck2&&/branding_settings\[logo\]\[file\]=file_logo1/.test(ck2[3])&&/branding_settings\[icon\]\[type\]=file/.test(ck2[3]),'logo en branding',ck2&&ck2[3].match(/branding_settings[^&]*/g));
+stripeCalls.length=0;await raw('/i/'+iv.token+'/pay-session',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});ok(!stripeCalls.some(c=>c[0]==='FILE'),'logo en caché: no se vuelve a subir');
+r=await A('POST','stripe/connect',{embed:1});ok(r.s===200&&r.j.client_secret==='acctsess_secret'&&r.j.pk==='pk_test_fake','registro embebido: account session',r.j);
+const ase=stripeCalls.find(c=>c[2]==='account_sessions');ok(ase&&/components\[account_onboarding\]\[enabled\]=true/.test(ase[3])&&/account=acct_T1/.test(ase[3]),'account_sessions body',ase);
+stripeCalls.length=0;ok(/unit_amount\]=89695/.test(body1),'monto = saldo (896.95)',body1.match(/unit_amount\]=\d+/));
+stripeCalls.length=0;r=await raw('/i/'+iv.token+'/pay',{method:'POST'});{const c=stripeCalls.find(c=>c[2]==='checkout/sessions');ok(c&&c[4]==='2025-09-30.clover'&&!/ui_mode/.test(c[3])&&/branding_settings\[logo\]/.test(c[3]),'redirect: clover + branding sin ui_mode')}ok(r.status===303&&/checkout\.stripe\.com/.test(r.headers.get('location')||''),'pay hosted redirige',r.status);
 // webhook firmado
 SESSION_AMT=89695;const evt=JSON.stringify({id:'evt_1',type:'checkout.session.completed',account:'acct_T1',data:{object:{id:'cs_test_1',payment_status:'paid',amount_total:89695,metadata:{invoice_id:iv.id}}}});
 const sig=(body,sec='whsec_test',t=Math.floor(Date.now()/1000))=>`t=${t},v1=${crypto.createHmac('sha256',sec).update(`${t}.${body}`).digest('hex')}`;
