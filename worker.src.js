@@ -1374,8 +1374,8 @@ async function api0(req,env,ctx,u,me){
     if(!(await owns('jobs',id)))return J({error:'not_found'},404);
     const f=await jobFin(env,cid,id,true);return pdfResp(await genBalancePdf(f),'balance-'+pdfClean(f.job.title).slice(0,30))}
   if(t==='ai'){
-    const key=env.ANTHROPIC_API_KEY||((await DB.prepare('select v from settings where k=?').bind('ak:'+cid).first())||{}).v||''||(env.AI?'workers-ai':'');
-    const mdl=((await DB.prepare('select v from settings where k=?').bind('am:'+cid).first())||{}).v||'';const env0=env;env=mdl?{...env0,OPENAI_MODEL:mdl,AI_MODEL:mdl}:env0;
+    const key=env.ANTHROPIC_API_KEY||(env.AI?'workers-ai':'');
+    
     const cp=((await DB.prepare('select v from settings where k=?').bind('ap:'+cid).first())||{}).v||'';
     if(id==='status'&&m==='GET')return J({on:!!key,prompt:role==='worker'?'':cp,model:mdl,provider:key==='workers-ai'?'workers':/^sk-ant-/.test(key)?'anthropic':'openai'});
     if(id==='model'&&m==='PUT'){const v=String(body.model||'').trim().slice(0,60);if(v&&!/^[\w.\-:]+$/.test(v))return J({error:'bad_model'},400);if(!v)await DB.prepare('delete from settings where k=?').bind('am:'+cid).run();else await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('am:'+cid,v).run();return J({ok:1})}
