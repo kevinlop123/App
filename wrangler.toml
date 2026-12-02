@@ -14,3 +14,10 @@ binding = "AI"
 
 [vars]
 STRIPE_PUBLISHABLE_KEY = "pk_test_51TwjnUGgdx03S0VVPuFKR0Digeo8jVoZz3840l2UbKku4nuH4VmUUR9QVGYiCsJGN2Hs2i0mTyKLaDLbNEY35YYB00AoLjKrzu"
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "operix-backups"
+
+[triggers]
+crons = ["0 8 * * *"]
