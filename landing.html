@@ -77,6 +77,30 @@ section{padding:var(--s9) 0}h2{font-size:clamp(30px,4vw,46px);line-height:1.08;l
 .plan .btn{justify-content:center}.plan:not(.top) .btn{background:var(--ink)}.plan:not(.top) .btn:hover{background:#1b2740}.plan.top .btn{background:#fff;color:var(--ink)}.plan.top .btn:hover{background:#eaf1ff}
 .pnote{margin-top:var(--s6);color:var(--mut);font-size:15px;max-width:44em}
 @media(max-width:900px){.plans{grid-template-columns:1fr}.plan .for{min-height:0}}
+
+/* motion */
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes drift{0%,100%{transform:translate(0,0)}50%{transform:translate(-40px,30px)}}
+@keyframes inR{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes tick{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes msgin{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes fadeDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+#prog{position:fixed;left:0;top:0;height:3px;width:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));transform:scaleX(0);transform-origin:0 50%;z-index:20;pointer-events:none}
+nav{transition:box-shadow .25s}nav.sh{box-shadow:0 8px 28px #0b12201a}
+.hero:before{animation:drift 14s ease-in-out infinite}
+.phone{animation:floaty 6s ease-in-out infinite}
+.plans .price{animation:pop .45s cubic-bezier(.22,1,.36,1) both}
+.plan{transition:transform .28s cubic-bezier(.22,1,.36,1),box-shadow .28s}.plan:hover{transform:translateY(-8px);box-shadow:0 26px 60px #0b122020}.plan.top:hover{box-shadow:0 34px 80px #0b122045}
+.js .plan li{opacity:0}.plans.in .plan li,.plan.in li{animation:tick .4s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*70ms + 250ms)}
+.js .stage.in .snip{animation:inR .7s cubic-bezier(.22,1,.36,1) .15s both}
+.js .stage .snip{opacity:0}.js .stage.in .snip{opacity:1}
+.groups li,.steps div{transition:transform .25s cubic-bezier(.22,1,.36,1)}.groups li:hover{transform:translateX(6px)}.steps div:hover{transform:translateY(-4px)}
+.chat.in .msg{animation:msgin .5s cubic-bezier(.22,1,.36,1) both}.chat.in .msg:nth-child(1){animation-delay:.2s}.chat.in .msg:nth-child(2){animation-delay:.9s}.chat.in .msg:nth-child(3){animation-delay:1.6s}.chat.in .msg:nth-child(4){animation-delay:2.3s}.chat:not(.in) .msg{opacity:0}
+details[open] p{animation:fadeDown .35s cubic-bezier(.22,1,.36,1)}summary:after{transition:transform .25s}details[open] summary:after{transform:rotate(45deg)}
+.btn{position:relative;overflow:hidden}.btn:after{content:'';position:absolute;top:0;left:-70%;width:50%;height:100%;background:linear-gradient(100deg,transparent,#ffffff55,transparent);transform:skewX(-20deg);transition:left .6s}.btn:hover:after{left:130%}
+.verdict .big{transition:transform .3s}.verdict:hover .big{transform:scale(1.04)}
+@media(prefers-reduced-motion:reduce){.phone,.hero:before,.plans .price,.plan li,.chat .msg,.js .stage .snip{animation:none!important;opacity:1!important;transform:none!important}#prog{display:none}.btn:after{display:none}}
 /* start */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s6);margin-top:var(--s7)}.steps div{border-top:3px solid var(--ink);padding-top:var(--s4)}.steps h3{font-size:20px}.steps p{color:var(--mut);margin-top:6px}
 .soon{display:flex;flex-wrap:wrap;gap:10px;margin-top:var(--s6)}.soon span{border:1.5px dashed #b9c5da;border-radius:99px;padding:8px 14px;font-size:14px;color:var(--mut);font-weight:600}
@@ -93,7 +117,7 @@ footer{background:var(--ink);color:#8fa1c2;padding:var(--s6) 0;font-size:14px}fo
 @media(prefers-reduced-motion:reduce){.hero .w>div>*,.hero .w>div{animation:none!important}.js .rv{opacity:1;transform:none;transition:none}}
 
 </style><script>document.documentElement.classList.add('js')</script></head><body>
-<nav><div class="w"><a class="logo" href="/"><img src="/m/icon.png" alt="">OPERIX</a><span class="sp"></span>
+<div id="prog"></div><nav><div class="w"><a class="logo" href="/"><img src="/m/icon.png" alt="">OPERIX</a><span class="sp"></span>
 <a class="l" href="#how"><span data-s="Cómo funciona">How it works</span></a><a class="l" href="#features"><span data-s="Qué trae">Features</span></a><a class="l" href="#pricing"><span data-s="Precios">Pricing</span></a><a class="l" href="#faq"><span data-s="Preguntas">FAQ</span></a>
 <button class="lang" id="lg" aria-label="Language">ES</button><a class="l" href="/login"><span data-s="Entrar">Log in</span></a><a class="btn" href="/login?t=signup"><span data-s="Empezar gratis">Start free</span></a></div></nav>
 <header class="hero"><div class="w"><div>
@@ -182,6 +206,12 @@ if(!matchMedia('(prefers-reduced-motion:reduce)').matches){const g=document.getE
 
 
 (function(){const p=document.getElementById('plans'),m=document.getElementById('bm'),y=document.getElementById('by');function set(v){p.classList.toggle('y',v);m.setAttribute('aria-pressed',!v);y.setAttribute('aria-pressed',v)}m.onclick=()=>set(false);y.onclick=()=>set(true)})();
+
+(function(){const pg=document.getElementById('prog'),nv=document.querySelector('nav');let t=0;function f(){t=0;const h=document.documentElement.scrollHeight-innerHeight;pg.style.transform='scaleX('+(h>0?Math.min(1,scrollY/h):0)+')';nv.classList.toggle('sh',scrollY>8)}addEventListener('scroll',()=>{if(!t)t=requestAnimationFrame(f)},{passive:true});f();
+ document.querySelectorAll('.plan li').forEach(li=>{li.style.setProperty('--i',[...li.parentNode.children].indexOf(li))});
+ document.querySelectorAll('.plans>.plan,.groups>div,.steps>div').forEach((e,i)=>{e.style.transitionDelay=(i%3)*90+'ms'});
+ const ch=document.querySelector('.chat');if(ch&&'IntersectionObserver' in window){const o=new IntersectionObserver(x=>x.forEach(y=>{if(y.isIntersecting){ch.classList.add('in');o.disconnect()}}),{threshold:.3});o.observe(ch)}else if(ch)ch.classList.add('in');
+ const pl=document.getElementById('plans');if(pl&&'IntersectionObserver' in window){const o=new IntersectionObserver(x=>x.forEach(y=>{if(y.isIntersecting){pl.classList.add('in');o.disconnect()}}),{threshold:.2});o.observe(pl)}else if(pl)pl.classList.add('in')})();
 (function(){const els=[...document.querySelectorAll('section .w > *, .stage')].filter(e=>!e.closest('.hero'));els.forEach(e=>e.classList.add('rv'));
  if(!('IntersectionObserver' in window)){els.forEach(e=>e.classList.add('in'));return}
  const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}}),{threshold:.12,rootMargin:'0px 0px -6% 0px'});els.forEach(e=>io.observe(e));setTimeout(()=>els.forEach(e=>e.classList.add('in')),4000)})();
