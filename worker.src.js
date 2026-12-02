@@ -6,7 +6,7 @@ const LANDING_HTML=__LANDING_HTML__;
 const SW_JS=__SW_JS__;
 const ICON_B64=__ICON_B64__;
 const BRAND='OPERIX';
-const isStaff=(env,me)=>{const l=String(env.STAFF_EMAILS||'kevin_lopez_mora@hotmail.com').toLowerCase().split(/[\s,;]+/).filter(Boolean);return !!(me&&me.email&&l.includes(String(me.email).toLowerCase()))};
+const isStaff=(env,me)=>{const l=String(env.STAFF_EMAILS||'kevin_lopez_mora@hotmail.com,kevinlopezkevin71@icloud.com').toLowerCase().split(/[\s,;]+/).filter(Boolean);return !!(me&&me.email&&l.includes(String(me.email).toLowerCase()))};
 const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','cache-control':'no-store',...h}});
 const HT=(h,s=200,x={})=>new Response(h,{status:s,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex',...x}});
 const uid=()=>crypto.randomUUID().replace(/-/g,'').slice(0,12);
