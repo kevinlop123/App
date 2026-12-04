@@ -4,6 +4,7 @@ Plataforma para pequeños negocios de servicios (handyman, limpieza, jardinería
 
 | Documento | Para qué sirve |
 |---|---|
+| [guia-revision.md](guia-revision.md) | **Empezar aquí si vas a revisar la app:** mapa del repositorio, cómo se publica, cómo probarla y qué mirar con ojo crítico |
 | [requisitos.md](requisitos.md) | Qué hace la app (funcional) y qué debe cumplir (no funcional) |
 | [arquitectura.md](arquitectura.md) | Diagramas: flujo de un trabajo, mapa de la app, jerarquía, estados, datos |
 | [diccionario-datos.md](diccionario-datos.md) | Las 24 tablas, columna por columna |

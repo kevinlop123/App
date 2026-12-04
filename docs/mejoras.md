@@ -1,5 +1,7 @@
 # Auditoría y mejoras
 
+> **Estado al 2026-12-04.** Esta auditoría es del 2026-11-17 y no se ha rehecho. Desde entonces: el respaldo automático ya existe (diario, R2, 30 días); las pruebas viven ahora en `tests/` (45 archivos, aunque muchas dependen de rutas locales); y el cobro de suscripción está construido pero apagado. Los números de líneas y tamaños de archivo de abajo son de aquella fecha. El resto de los hallazgos no se ha vuelto a revisar.
+
 Fecha: 2026-11-17. Alcance: `worker.src.js` (1366 líneas), `admin.html` (1177), `landing.html` (155), `sw.js`, `schema.sql`.
 Método: barridos automáticos de patrones (SQL, aislamiento por empresa, cabeceras, accesibilidad, rendimiento) y lectura de los endpoints críticos. No se leyó cada línea una por una; el código está muy compacto.
 

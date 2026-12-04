@@ -15,7 +15,9 @@ git add -A && git commit && git push   # push a main despliega solo
 | `RESEND_API_KEY`, `MAIL_FROM` | Correo (dominio verificado) |
 | `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM` | SMS |
 | `GOOGLE_CLIENT_SECRET`, `MS_CLIENT_SECRET` | Login social |
-| `SIGNUP_CODE` | Opcional: restringe registros |
+| `BILLING_ENFORCE`, `BILLING_CHECKOUT` | Interruptores del cobro de suscripciones (`1` = encendido; sin definir = apagado) |
+| `STRIPE_BILLING_WEBHOOK_SECRET` | Firma del webhook de suscripciones (distinto del de cobros a clientes) |
+| `STAFF_EMAILS` | Correos autorizados para el panel `/staff` |
 | `ANTHROPIC_API_KEY`, `AI_MODEL`, `OPENAI_*`, `CF_AI_MODEL` | Asistente |
 | `DEMO_RESET` | Solo demos |
 
@@ -27,7 +29,9 @@ Nunca pegar secretos en chats ni en el repo. Si uno se expone, rotarlo y actuali
 3. Subir el código.
 
 ## Pruebas
-`tests/e2e.mjs` (110), `tests/ui.mjs` (35), `tests/oauth.mjs` (23). Corren contra un servidor local con D1 simulado; ejecutar las tres antes de cada push.
+Las tres principales son `tests/e2e.mjs` (119 comprobaciones), `tests/ui.mjs` y `tests/oauth.mjs` (23). Corren contra un servidor local con D1 simulado (`tests/local-server-t.js`); ejecutarlas antes de cada push. Hay 45 archivos de prueba en total.
+
+Límite conocido: la mayoría de los archivos importan `/tmp/seed.mjs` o rutas de la máquina del desarrollador, así que en otra computadora hay que ajustar esas rutas. Aún no existe `npm test`.
 
 ## Respaldo
-Pendiente automatizar. Mientras: exportar desde la app y `wrangler d1 export operix-db --remote`.
+Automático. Una tarea programada (`crons = ["0 8 * * *"]` en `wrangler.toml`, cada día a las 08:00 UTC) copia la base al bucket R2 `operix-backups` y conserva 30 días. Se ve y se descarga desde la pestaña Respaldos de `/staff`. Además, el dueño puede exportar sus datos desde la app, y `wrangler d1 export operix-db --remote` sigue sirviendo como copia manual.

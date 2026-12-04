@@ -21,7 +21,7 @@
 - **Disponibilidad**: Cloudflare edge; sin servidores propios.
 - **Accesibilidad**: foco visible, `prefers-reduced-motion`, objetivos táctiles grandes.
 - **Sin marcas de agua** en código ni interfaz.
-- **Pruebas**: e2e 110, UI 35, OAuth 23 (ver operacion.md).
+- **Pruebas**: e2e 119, OAuth 23, más UI y pruebas por función (ver operacion.md).
 
 ## Pendiente de producto
-Cobro de suscripción a las empresas, horas aprobadas en nómina, recordatorios de pago, respaldo automático, borrar/exportar cuenta completa.
+Activar el cobro de suscripción a las empresas (la base ya está construida), horas aprobadas en nómina, recordatorios de pago, borrar/exportar cuenta completa. El respaldo automático ya existe.

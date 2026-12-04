@@ -30,15 +30,15 @@ Estado: la app funciona completa. Lo siguiente son cuentas y trámites externos.
 
 ## 6. Producto antes de cobrar
 - [ ] Nombre y dominio definitivos.
-- [ ] Cobro de suscripción.
+- [ ] Cobro de suscripción (la base está construida y apagada; falta crear el webhook en Stripe y encender `BILLING_ENFORCE` y `BILLING_CHECKOUT`).
 - [ ] Horas aprobadas en la nómina.
-- [ ] Respaldo automático.
+- [x] Respaldo automático (diario, bucket R2, 30 días).
 - [ ] Borrar datos de prueba (`id like 'zt%'` en la empresa Operix).
 
 ## Brechas conocidas
 | Área | Brecha | Prioridad |
 |---|---|---|
 | Nómina | No usa horas aprobadas | Alta |
-| Cobros | Sin suscripción | Alta |
-| Datos | Sin respaldo automático ni borrado de cuenta | Media |
+| Cobros | Suscripción construida pero apagada | Alta |
+| Datos | Sin borrado de cuenta a pedido (el respaldo ya es automático) | Media |
 | Avisos | Sin recordatorios de pago | Media |
