@@ -1060,7 +1060,7 @@ function render0(){if(typeof _hm!=="undefined"&&_hm&&!document.getElementById("h
  }
  if(tab==='trabajos'){
   const l=sortJobs(D.jobs.filter(j=>filter==='todos'||stSel(j.status)===filter));
-  app.innerHTML=`<div class="chips">${[['todos','Todos'],...ST].map(s=>`<button class="${filter===s[0]?'on':''}" data-act="filter" data-id="${s[0]}">${s[1]}</button>`).join('')}</div>${sortBar('trabajos')}`+(l.map(jobCard).join('')||'<div class="empty">Sin trabajos.</div>');
+  app.innerHTML=`<div class="chips">${[['todos','Todos'],...ST].map(s=>`<button class="${filter===s[0]?'on':''}" data-act="filter" data-id="${s[0]}">${s[1]}</button>`).join('')}</div>${sortBar('trabajos')}`+(l.map(jobCard).join('')||'<div class="empty"><b>Aún no hay trabajos</b>Toca + para crear el primero.</div>');
 
   fab.innerHTML='<button class="btn fab" data-act="newjob">+</button>';
  }
