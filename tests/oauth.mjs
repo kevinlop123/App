@@ -5,7 +5,7 @@ const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');const jwt=c=>b
 const realFetch=globalThis.fetch;globalThis.fetch=async(url,init)=>{url=String(url);
  if(url==='https://oauth2.googleapis.com/token'||url.startsWith('https://login.microsoftonline.com/consumers/oauth2/v2.0/token')){const body=new URLSearchParams(String(init.body));if(!body.get('code_verifier')||!body.get('client_secret'))return new Response('{}',{status:400});return new Response(JSON.stringify({id_token:jwt(typeof NEXT==='function'?NEXT(body):NEXT)}),{status:200,headers:{'content-type':'application/json'}})}
  return realFetch(url,init)};
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 const dir='/tmp/opx-oauth';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47993,token:'t'});
 let pass=0,fail=0;const fails=[];const ok=(c,n,x)=>{if(c)pass++;else{fail++;fails.push(n+(x!==undefined?' -> '+String(JSON.stringify(x)).slice(0,200):''))}};
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});

@@ -19,7 +19,7 @@ const ev=(await api(A,'GET','bootstrap')).j.events.filter(e=>e.quote_id===q2.id&
 await api(A,'POST','clients',{name:'=HYPERLINK("http://evil","x")',notes:'+cmd|calc'});
 const csv=(await raw(A,'GET','/api/admin/export?fmt=csv&t=clients')).t;if(/(^|\n|,)=HYPERLINK/.test(csv))flag('CSV-INJECTION','formula not neutralized');
 // session: logout kills cookie server-side?
-const lg=await fetch(B+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t','content-type':'application/x-www-form-urlencoded'},body:'email=l@b.co&password=secret123'});const sc=(lg.headers.get('set-cookie')||'');console.log('cookie flags',sc.replace(/sid=[^;]+/,'sid=…'));
+const lg=await fetch(B+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t','content-type':'application/x-www-form-urlencoded'},body:'email=lee@test.co&password=secret123'});const sc=(lg.headers.get('set-cookie')||'');console.log('cookie flags',sc.replace(/sid=[^;]+/,'sid=…'));
 const s2=sc.split(';')[0];let r=await api(s2,'GET','bootstrap');if(r.s!==200)flag('LOGIN',''+r.s);
 await raw(s2,'GET','/auth/logout');r=await api(s2,'GET','bootstrap');if(r.s===200)flag('SESSION-STILL-VALID','after logout');
 // fake / tampered session

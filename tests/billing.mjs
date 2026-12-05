@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 process.env.STAFF_EMAILS='lee@test.co';const NOENF=!!process.env.NOENF;if(!NOENF){process.env.BILLING_ENFORCE='1';process.env.BILLING_CHECKOUT='1'}process.env.STRIPE_SECRET_KEY='sk_test_fake';process.env.STRIPE_WEBHOOK_SECRET='whsec_c';process.env.STRIPE_BILLING_WEBHOOK_SECRET='whsec_b';
 const calls=[];const rf=globalThis.fetch;globalThis.fetch=async(u,i)=>{u=String(u);if(u.startsWith('https://api.stripe.com/v1/')){const p=u.slice(26),b=i&&i.body?decodeURIComponent(String(i.body)):'';calls.push([p,b]);const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});if(p==='customers')return J({id:'cus_T1'});if(p==='checkout/sessions')return J({id:'cs_1',url:'https://checkout.stripe.test/s1'});if(p==='billing_portal/sessions')return J({url:'https://portal.stripe.test/p1'});return J({})}return rf(u,i)};
-const {seed}=await import('/tmp/seed.mjs');
+const {seed}=await import('./_seed.mjs');
 let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined?'':JSON.stringify(x))}};
 const {s,A}=await seed(4934,{empty:true});
 const co=(await A('GET','support/companies')).companies;const cid=co[0].id;ok(NOENF?co[0].plan==='early':co[0].plan==='team'&&co[0].pstatus==='trial','plan inicial',co[0]);

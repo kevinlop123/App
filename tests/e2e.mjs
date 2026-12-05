@@ -11,7 +11,7 @@ globalThis.fetch=async(url,init)=>{url=String(url);const J=o=>new Response(JSON.
     if(p==='checkout/sessions/cs_test_1')return J({id:'cs_test_1',payment_status:'paid',amount_total:SESSION_AMT,metadata:{invoice_id:INV_ID}});
     return new Response('{}',{status:404})}
   return realFetch(url,init)};
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 const dir='/tmp/opx-e2e';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47995,token:'t'});
 let pass=0,fail=0;const fails=[];const ok=(c,n,x)=>{if(c)pass++;else{fail++;fails.push(n+(x!==undefined?' -> '+JSON.stringify(x).slice(0,200):''));}};
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});

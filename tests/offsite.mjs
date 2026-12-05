@@ -1,5 +1,5 @@
 import {createRequire} from 'module';import fs from 'fs';
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 const realFetch=globalThis.fetch;let geoCalls=0,geoMode='ok';
 globalThis.fetch=async(u,o)=>{if(String(u).includes('nominatim.openstreetmap.org')){geoCalls++;if(geoMode==='fail')throw new Error('down');return new Response(JSON.stringify([{lat:'27.1975',lon:'-80.2528'}]),{status:200})}return realFetch(u,o)};
 const dir='/tmp/opx-o';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47996,token:'t'});

@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';const {chromium}=require('playwright');
 const {s,A,sid}=await seed(4872,{empty:true});
 for(const n of ['Zed','Ana','Mia','Bob'])await A('POST','workers',{name:n});
 const c=await A('POST','clients',{name:'Ana C',address:'1 Main St'});const j=await A('POST','jobs',{title:'P',client_id:c.id,date:'2026-12-01',time:'09:00'});const q=await A('POST','quotes',{job_id:j.id});await s.DB.prepare("update quotes set status='accepted' where id=?").bind(q.id).run();

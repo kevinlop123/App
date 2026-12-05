@@ -1,5 +1,5 @@
-import {seed} from '/tmp/seed.mjs';import {createRequire} from 'module';
-const require=createRequire('/home/claude/lee-desktop/');
+import {seed} from './_seed.mjs';import {createRequire} from 'module';
+const require=createRequire(import.meta.url);
 const {s,A,sid,dstr}=await seed(47994);const {chromium}=require('playwright');
 import fs from 'fs';
 const pts=[[27.2730,-80.3582],[27.2000,-80.2500],[27.1960,-80.2530],[27.2980,-80.3200],[27.1500,-80.2100],[27.2750,-80.3600]];

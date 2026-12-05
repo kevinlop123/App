@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';const {chromium}=require('playwright');
 const {s,A}=await seed(4925,{empty:true});let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined?'':JSON.stringify(x))}};
 const ck=(await fetch(s.origin+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t',origin:s.origin,'content-type':'application/x-www-form-urlencoded'},body:'email=lee@test.co&password=secret123'})).headers.get('set-cookie').split(';')[0];
 const b=await chromium.launch(),ctx=await b.newContext({viewport:{width:390,height:844}});await ctx.addCookies([{name:'lt',value:'t',url:s.origin},{name:ck.split('=')[0],value:ck.split('=')[1],url:s.origin}]);

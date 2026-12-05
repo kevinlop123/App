@@ -1,5 +1,5 @@
-import {seed} from '/tmp/seed.mjs';import {createRequire} from 'module';
-const require=createRequire('/home/claude/lee-desktop/');
+import {seed} from './_seed.mjs';import {createRequire} from 'module';
+const require=createRequire(import.meta.url);
 const {s,A,sid,dstr}=await seed(47994);const {chromium}=require('playwright');
 const mk=async(n,d)=>A('POST','clients',{name:n,phone:'5'+d});
 const cb=await mk('Bruno','2'),ca=await mk('Ana','1'),cc=await mk('Carla','3');

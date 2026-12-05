@@ -1,16 +1,17 @@
 {
-  "name": "lee-ops",
+  "name": "operix",
   "version": "1.0.0",
-  "description": "",
-  "main": "sw.js",
+  "description": "OPERIX: gestión para negocios de servicios (Cloudflare Worker + D1)",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "python3 build.py && node --check worker.js",
+    "test": "node tests/run.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "esbuild": "^0.28.2",
     "pdf-lib": "^1.17.1"
+  },
+  "private": true,
+  "devDependencies": {
+    "sql.js": "^1.12.0"
   }
 }

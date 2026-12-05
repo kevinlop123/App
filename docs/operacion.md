@@ -29,9 +29,9 @@ Nunca pegar secretos en chats ni en el repo. Si uno se expone, rotarlo y actuali
 3. Subir el código.
 
 ## Pruebas
-Las tres principales son `tests/e2e.mjs` (119 comprobaciones), `tests/ui.mjs` y `tests/oauth.mjs` (23). Corren contra un servidor local con D1 simulado (`tests/local-server-t.js`); ejecutarlas antes de cada push. Hay 45 archivos de prueba en total.
+`npm install` y luego `npm test`. Corre 8 suites (e2e con 119 comprobaciones, oauth con 23, facturas simultáneas, tres de ataque entre empresas y dos de flujos) contra un servidor local con D1 simulado (`tests/local-server-t.js`, `tests/dbshim.js`) y datos de ejemplo (`tests/_seed.mjs`). No necesita internet ni claves. Antes de probar, `npm run build` regenera `worker.js`. Las pruebas de pantalla (`tests/ui.mjs`) requieren un navegador y se corren aparte.
 
-Límite conocido: la mayoría de los archivos importan `/tmp/seed.mjs` o rutas de la máquina del desarrollador, así que en otra computadora hay que ajustar esas rutas. Aún no existe `npm test`.
+Ejecutar siempre antes de cada push.
 
 ## Respaldo
 Automático. Una tarea programada (`crons = ["0 8 * * *"]` en `wrangler.toml`, cada día a las 08:00 UTC) copia la base al bucket R2 `operix-backups` y conserva 30 días. Se ve y se descarga desde la pestaña Respaldos de `/staff`. Además, el dueño puede exportar sus datos desde la app, y `wrangler d1 export operix-db --remote` sigue sirviendo como copia manual.

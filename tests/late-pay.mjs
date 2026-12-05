@@ -1,5 +1,5 @@
 import {createRequire} from 'module';import fs from 'fs';
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 const dir='/tmp/opx-l';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47997,token:'t'});
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});
 let r=await raw('/auth/signup',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'company=T&name=T&email=t@t.co&password=secret123&trade=handyman&agree=on'});

@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';const {chromium}=require('playwright');
 const {s,A,sid}=await seed(4922,{empty:true});
 let fails=0;const ok=(c,m)=>{if(!c){fails++;console.log('FAIL',m)}};
 const b=await chromium.launch(),ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});

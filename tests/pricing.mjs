@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-const {chromium}=require('playwright');const {seed}=await import('/tmp/seed.mjs');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');const {seed}=await import('./_seed.mjs');
 const {s}=await seed(4931,{empty:true});const b=await chromium.launch();let f=0;const ok=(c,m)=>{if(!c){f++;console.log('FAIL',m)}};
 for(const [w,h,n] of [[390,844,'m'],[1280,900,'d']]){const cx=await b.newContext({viewport:{width:w,height:h},locale:'es-US'});await cx.addCookies([{name:'lt',value:'t',url:s.origin}]);const p=await cx.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));p.on('console',m=>m.type()==='error'&&er.push(m.text()));
 await p.goto(s.origin+'/');await p.waitForSelector('#pricing');await p.evaluate(()=>document.querySelectorAll('.rv').forEach(e=>e.classList.add('in')));

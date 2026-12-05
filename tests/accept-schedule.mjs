@@ -1,5 +1,5 @@
-import {seed} from '/tmp/seed.mjs';import {createRequire} from 'module';
-const require=createRequire('/home/claude/lee-desktop/');
+import {seed} from './_seed.mjs';import {createRequire} from 'module';
+const require=createRequire(import.meta.url);
 const {s,A,sid,dstr}=await seed(47994);const {chromium}=require('playwright');
 // cliente nuevo + trabajo en propuesta + cotización enviada y aceptada por el link público
 const c=await A('POST','clients',{name:'Cliente Acepta',phone:'555',address:'1 Main St'});

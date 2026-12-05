@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-const {chromium}=require('playwright');const {seed}=await import('/tmp/seed.mjs');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');const {seed}=await import('./_seed.mjs');
 const {s,A}=await seed(4936,{empty:true});let f=0;const ok=(c,m)=>{if(!c){f++;console.log('FAIL',m)}};
 const w=await A('POST','workers',{name:'Ines Insp',skill:'Inspector'});
 let r=await A('POST','users',{email:'insp@test.co',name:'Ines',password:'secret123',roles:['inspector'],worker_id:w.id});ok(!r.error,'crear inspector',r);

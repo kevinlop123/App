@@ -1,5 +1,5 @@
-import {seed} from '/tmp/seed.mjs';import {createRequire} from 'module';
-const require=createRequire('/home/claude/lee-desktop/');
+import {seed} from './_seed.mjs';import {createRequire} from 'module';
+const require=createRequire(import.meta.url);
 const {s,sid,A}=await seed(47996);const {chromium}=require('playwright');const b=await chromium.launch();
 const cx=await b.newContext({viewport:{width:390,height:844}});await cx.addCookies([{name:'lt',value:'t',url:s.origin},{name:sid.split('=')[0],value:sid.split('=').slice(1).join('='),url:s.origin}]);
 const p=await cx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());

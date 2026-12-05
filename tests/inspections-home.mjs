@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';const {chromium}=require('playwright');
 const {s,A,sid,dstr}=await seed(4893,{});
 const bs=await A('GET','bootstrap');const W=bs.workers;
 await A('PUT','jobs/'+bs.jobs[0].id+'/inspection',{worker_id:W[0].id,date:dstr(0),time:'10:00'});

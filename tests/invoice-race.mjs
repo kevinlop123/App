@@ -1,0 +1,10 @@
+import {seed} from './_seed.mjs';
+const {s,sid}=await seed(47994,{});
+const H={cookie:'lt=t; '+sid,origin:s.origin,'content-type':'application/json'};
+const c=async(m,p,b)=>{const r=await fetch(s.origin+'/api/admin/'+p,{method:m,headers:H,body:b?JSON.stringify(b):undefined});let j=null;try{j=await r.json()}catch(e){}return{s:r.status,j}};
+const bo=(await c('GET','bootstrap')).j;const jid=bo.quotes[0].job_id;await c('POST','quotes/'+bo.quotes[0].id+'/send',{});
+const rs=await Promise.all([1,2,3,4].map(()=>c('POST','invoices',{job_id:jid})));
+const list=(await c('GET','invoices')).j;
+const ok=rs.filter(r=>r.s===200).length,open=list.filter(i=>i.status!=='void'&&i.job_id===jid).length;
+console.log('statuses',rs.map(r=>r.s).join(','),'open for job',open);
+console.log(open===1&&ok>=1?'ALL OK':'FAIL');s.close();process.exit(open===1?0:1);

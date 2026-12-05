@@ -4,7 +4,7 @@ const sent=[],pushed=[];const rf=globalThis.fetch;
 globalThis.fetch=async(u,o)=>{u=String(u);if(u.includes('api.resend.com')){const b=JSON.parse(o.body);sent.push(b.to.join(','));return new Response('{}',{status:200})}
  if(u.startsWith('https://push.test/')){pushed.push(u);return new Response('',{status:201})}
  return rf(u,o)};
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 const dir='/tmp/opx-w';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47995,token:'t'});
 const raw=(p,o={})=>rf(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});
 let r=await raw('/auth/signup',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'company=T&name=Boss&email=boss@t.co&password=secret123&trade=handyman&agree=on'});

@@ -1,4 +1,4 @@
-import {seed} from '/tmp/seed.mjs';
+import {seed} from './_seed.mjs';
 const {s,A,dstr}=await seed(47989,{empty:true});
 let fail=0;const ok=(n,c,x)=>{console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x));if(!c)fail++};
 const w=await A('POST','workers',{name:'Carlos'}),w2=await A('POST','workers',{name:'Pedro'});

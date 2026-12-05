@@ -1,5 +1,5 @@
-import {createRequire} from 'module';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';const {chromium}=require('playwright');
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';const {chromium}=require('playwright');
 const {s,A,sid}=await seed(4874,{empty:true});
 let fails=0;const ok=(c,m)=>{if(!c){fails++;console.log('FAIL',m)}};
 const wI=await A('POST','workers',{name:'Ines'}),wS=await A('POST','workers',{name:'Sam'});

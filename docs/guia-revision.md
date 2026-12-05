@@ -49,7 +49,7 @@ Si solo van a leer un documento, que sea [arquitectura.md](arquitectura.md): tra
 
 - **La forma más fácil:** pedir una cuenta de demostración al dueño. La app en vivo es `operix-app.kevinlopezkevin71.workers.dev`.
 - **Pruebas automáticas:** las principales son `e2e.mjs` (119 comprobaciones del servidor), `ui.mjs` (interfaz en navegador) y `oauth.mjs` (inicio de sesión social, 23). Hay también pruebas de permisos por rol, de ataques (`atk*.mjs`), de privacidad (`worker-privacy.mjs`) y de accesibilidad (`a11y-audit.mjs`).
-- **Límite importante:** corren contra un servidor local con una base simulada (`tests/local-server-t.js`), pero 39 de los 45 archivos apuntan a rutas de la máquina del desarrollador (por ejemplo `/tmp/seed.mjs`). En otra computadora hay que ajustar esas rutas. Todavía no existe `npm test`.
+- **Cómo correrlas:** `npm install` y `npm test` (8 suites, sin internet ni claves, contra un servidor local con base simulada). Las que usan navegador (`ui.mjs`, capturas) se corren aparte y los archivos con nombres cortos (`t11`…) son pruebas sueltas de funciones puntuales.
 
 ## Qué revisar con ojo crítico
 

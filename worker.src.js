@@ -13,7 +13,8 @@ const uid=()=>crypto.randomUUID().replace(/-/g,'').slice(0,12);
 const now=()=>new Date().toISOString();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+// Business days follow Florida time, not UTC: after 8 pm ET UTC is already tomorrow.
+const addDays=n=>{const d=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 function b64uEnc(buf){let s='';new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function b64uDec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const r=atob(s);return Uint8Array.from(r,c=>c.charCodeAt(0))}
 const tok=()=>b64uEnc(crypto.getRandomValues(new Uint8Array(18)));
@@ -444,7 +445,7 @@ XL.report=async(DB,cid,gx)=>{
   cls.forEach((c,i)=>{const r=i+2,mine=jd.filter(d=>d.j.client_id===c.id);rowsC.push([T(c.name),T(c.phone),T(c.email),T(c.address),{f:`COUNTIF(Trabajos!$C$2:$C$${jl},A${r})`,v:mine.length,s:S.int},{f:`SUMIF(Trabajos!$C$2:$C$${jl},A${r},Trabajos!$E$2:$E$${jl})`,v:r2(mine.reduce((a,d)=>a+d.val,0)),s:S.money},{f:`SUMIF(Trabajos!$C$2:$C$${jl},A${r},Trabajos!$G$2:$G$${jl})`,v:r2(mine.reduce((a,d)=>a+d.due,0)),s:S.money}])});
   const sC=XL.sheet(rowsC,{widths:[28,18,30,36,11,16,16],freeze:1,filter:`A1:G${cl}`,heights:{0:28}});
   // Resumen
-  const d0=new Date(),today=`${String(d0.getMonth()+1).padStart(2,'0')}/${String(d0.getDate()).padStart(2,'0')}/${d0.getFullYear()}`;
+  const tdy=addDays(0),d0=new Date(tdy+'T12:00:00Z'),today=`${tdy.slice(5,7)}/${tdy.slice(8,10)}/${tdy.slice(0,4)}`;
   const R=[];R[0]=[{v:co.name||'Mi negocio',s:S.title}];R[1]=[{v:`Reporte de trabajos, cobros y materiales · ${today}`,s:S.sub}];
   R[3]=['Valor de trabajos','Cobrado','Por cobrar','Materiales','Ganancia estimada'].map(v=>({v,s:S.kL}));
   R[4]=[{f:`SUM(Trabajos!E2:E${jl})`,v:tV,s:S.kV},{f:`SUM(Pagos!D2:D${pl})`,v:tPay,s:S.kV},{f:`SUM(Trabajos!G2:G${jl})`,v:tD,s:S.kV},{f:`SUM(Materiales!D2:D${ml})`,v:tMat,s:S.kV},{f:`B5-D5`,v:r2(tPay-tMat),s:S.kV}];
@@ -453,7 +454,7 @@ XL.report=async(DB,cid,gx)=>{
     R[7+i]=[{v:e},{f:`COUNTIF(Trabajos!$D$2:$D$${jl},A${r})`,v:m.length,s:S.int},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$E$2:$E$${jl})`,v:a('val'),s:S.money},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$F$2:$F$${jl})`,v:a('pd'),s:S.money},{f:`SUMIF(Trabajos!$D$2:$D$${jl},A${r},Trabajos!$G$2:$G$${jl})`,v:a('due'),s:S.money}]});
   R[10]=[{v:'TOTAL',s:S.totL},{f:'SUM(B8:B10)',v:nJ,s:S.totI},{f:'SUM(C8:C10)',v:tV,s:S.totM},{f:'SUM(D8:D10)',v:tP,s:S.totM},{f:'SUM(E8:E10)',v:tD,s:S.totM}];
   R[12]=H(['Mes','Cobrado','Materiales','Neto']);
-  for(let i=0;i<12;i++){const dt=new Date(Date.UTC(d0.getFullYear(),d0.getMonth()-11+i,1)),ym=dt.toISOString().slice(0,7),r=14+i,sr=XL.serial(ym+'-01');
+  for(let i=0;i<12;i++){const dt=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()-11+i,1)),ym=dt.toISOString().slice(0,7),r=14+i,sr=XL.serial(ym+'-01');
     const pm=r2(pays.filter(p=>String(p.paid_at||'').startsWith(ym)).reduce((a,p)=>a+(+p.amount||0),0)),mm=r2(mats.filter(m=>String(m.bought_at||'').startsWith(ym)).reduce((a,m)=>a+(+m.cost||0),0));
     R[r-1]=[{v:sr,s:S.mon},{f:`SUMIFS(Pagos!$D$2:$D$${pl},Pagos!$A$2:$A$${pl},">="&A${r},Pagos!$A$2:$A$${pl},"<"&EDATE(A${r},1))`,v:pm,s:S.money},{f:`SUMIFS(Materiales!$D$2:$D$${ml},Materiales!$A$2:$A$${ml},">="&A${r},Materiales!$A$2:$A$${ml},"<"&EDATE(A${r},1))`,v:mm,s:S.money},{f:`B${r}-C${r}`,v:r2(pm-mm),s:S.money}]}
   R[26]=[{v:'Valor del trabajo = total de la cotización vigente (con impuesto y cargos). Ganancia estimada = cobrado − materiales. Los totales se recalculan solos si editas las otras hojas.',s:S.sub}];
@@ -487,6 +488,9 @@ async function mkInvoice(env,cid,jobId,dueDays,notes){
   const days=Math.max(0,Math.min(365,parseInt(dueDays,10)));const dd=Number.isFinite(days)?days:15;
   const nx=((await DB.prepare('select max(number) n from invoices where company_id=?').bind(cid).first())||{}).n||0,nid=uid();
   await DB.prepare('insert into invoices(id,company_id,job_id,quote_id,number,token,status,issued_at,due_at,notes,snap,total) values(?,?,?,?,?,?,?,?,?,?,?,?)').bind(nid,cid,jobId,qq.id,nx+1,tok(),'open',addDays(0),addDays(dd),String(notes||'').slice(0,1000),JSON.stringify(snap),C.total).run();
+  // Two simultaneous requests can both pass the check above: the earliest invoice wins, the other is removed.
+  const win=await DB.prepare("select id from invoices where job_id=? and company_id=? and status!='void' order by number,id limit 1").bind(jobId,cid).first();
+  if(win&&win.id!==nid){await DB.prepare('delete from invoices where id=? and company_id=?').bind(nid,cid).run();return{error:'exists',id:win.id,status:409}}
   return{id:nid,number:nx+1};
 }
 const woKey=jid=>'wo:'+jid,ptKey=jid=>'pt:'+jid;

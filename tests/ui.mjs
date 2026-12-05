@@ -3,7 +3,7 @@ process.env.STRIPE_SECRET_KEY='sk_test_fake';process.env.STRIPE_PUBLISHABLE_KEY=
 const realFetch=globalThis.fetch;globalThis.fetch=async(url,init)=>{url=String(url);const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});
  if(url.startsWith('https://api.stripe.com/v2/')){const p=url.slice(26);if(p==='core/accounts')return J({id:'acct_T1'});if(p==='core/account_links')return J({url:'https://connect.stripe.com/x'});return J({id:'acct_T1',configuration:{merchant:{capabilities:{card_payments:{status:'active'}}}}})}
  if(url.startsWith('https://api.stripe.com/v1/'))return J({id:'acct_T1',charges_enabled:true});return realFetch(url,init)};
-const require=createRequire('/home/claude/lee-desktop/');const {start}=require('/home/claude/lee-desktop/local-server-t.js');
+const require=createRequire(import.meta.url);const {start}=require('./local-server-t.js');
 let pw;try{pw=require('playwright')}catch(e){pw=require('/usr/lib/node_modules/playwright')}
 const dir='/tmp/opx-ui2';fs.rmSync(dir,{recursive:true,force:true});const s=await start({dataDir:dir,port:47994,token:'t'});
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});

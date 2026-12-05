@@ -1,4 +1,4 @@
-import {seed} from '/tmp/seed.mjs';
+import {seed} from './_seed.mjs';
 const {s,A,sid}=await seed(4873,{empty:true});
 let fails=0;const ok=(c,m)=>{if(!c){fails++;console.log('FAIL',m)}};
 const raw=(p,o={})=>fetch(s.origin+p,{redirect:'manual',...o,headers:{cookie:'lt=t',origin:s.origin,...(o.headers||{})}});

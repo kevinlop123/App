@@ -1,4 +1,4 @@
-import {seed} from '/tmp/seed.mjs';
+import {seed} from './_seed.mjs';
 const {s,A,sid}=await seed(4897,{});
 let f=0;const ok=(c,m)=>{if(!c){f++;console.log('FAIL',m)}else console.log('ok',m)};
 const bs=await A('GET','bootstrap');const j=bs.jobs.find(x=>x.title==='Instalar azulejo en baño');

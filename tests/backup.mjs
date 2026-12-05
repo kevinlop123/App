@@ -1,5 +1,5 @@
-import {createRequire} from 'module';import zlib from 'zlib';const require=createRequire('/home/claude/lee-desktop/');
-import {seed} from '/tmp/seed.mjs';
+import {createRequire} from 'module';import zlib from 'zlib';const require=createRequire(import.meta.url);
+import {seed} from './_seed.mjs';
 const {s,A}=await seed(4928,{empty:true});let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined?'':JSON.stringify(x))}};
 const c=await A('POST','clients',{name:'Cli Respaldo',address:'1 A St'});await A('POST','jobs',{title:'Trabajo R',client_id:c.id});
 let r=await A('GET','support/backups');ok(r.bucket===true&&r.list.length===0&&r.last===null,'sin respaldos al inicio',r);

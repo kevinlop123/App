@@ -1703,7 +1703,6 @@ document.addEventListener('click',e=>{
  else if(a==='editclient')return form('Editar cliente',cFields(cl(id)),v=>api('PUT','clients/'+id,v));
  else if(a==='delclient')return form('¿Eliminar este cliente?',[{k:'x',l:'Toca Eliminar para confirmar'}],async()=>{await api('DELETE','clients/'+id);view=null},'Eliminar');
  else if(a==='anp'){AN.p=id}
- else if(a==='job'){view={type:'job',id};goTop()}
  else if(a==='modecal'){trMode='cal'}
  else if(a==='modelist'){trMode='lista'}
  else if(a==='caltoday'){calM=null;selDay=iso(new Date())}
