@@ -56,7 +56,7 @@ label{display:block;font-size:13.5px;font-weight:600;color:#475569;margin:14px 0
 <div class="lg"><img src="/m/icon.png" alt=""><h1>OPERIX</h1><div class="s">Run Everything Smarter.</div></div>
 <div class="t"><button id="b1" class="${tab==='signup'?'':'on'}" type="button">Entrar</button><button id="b2" class="${tab==='signup'?'on':''}" type="button">Crear cuenta</button></div>
 ${err?`<div class="e">${esc(err)}</div>`:''}${social}
-<form id="f1" method="post" action="/auth/login" class="${tab==='signup'?'':'on'}"><label>Correo</label><input name="email" type="email" required autocomplete="email" inputmode="email" placeholder="tu@correo.com"><label>Contraseña</label><div class="pw"><input name="password" type="password" required autocomplete="current-password" placeholder="Tu contraseña"><button type="button" class="sh">Mostrar</button></div><button class="go">Entrar</button><p class="fp"><a href="/forgot">¿Olvidaste tu contraseña?</a></p></form>
+<form id="f1" method="post" action="/auth/login" class="${tab==='signup'?'':'on'}"><label>Correo o usuario</label><input name="email" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="tu@correo.com o tu usuario"><label>Contraseña</label><div class="pw"><input name="password" type="password" required autocomplete="current-password" placeholder="Tu contraseña"><button type="button" class="sh">Mostrar</button></div><button class="go">Entrar</button><p class="fp"><a href="/forgot">¿Olvidaste tu contraseña?</a></p></form>
 <form id="f2" method="post" action="/auth/signup" class="${tab==='signup'?'on':''}"><label>Nombre de tu empresa</label><input name="company" required maxlength="80" placeholder="Ej. Lee Home Services"><label>Tipo de trabajo que haces</label><select name="trade" required><option value="">Elige uno…</option>${Object.entries(TRADES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><label>Tu nombre</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(soc?soc.name:'')}"><label>Correo</label><input name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(soc?soc.email:'')}" ${soc?'readonly':''}>${soc?`<input type="hidden" name="social" value="${esc(soc.token)}"><div class="ok">✓ Correo confirmado con tu cuenta. No necesitas contraseña.</div>`:'<label>Contraseña (mínimo 8 caracteres)</label><div class="pw"><input name="password" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="sh">Mostrar</button></div>'}<label class="ck"><input type="checkbox" name="agree" required><span>Acepto los <a href="/terms" target="_blank">Términos de uso</a> y la <a href="/privacy" target="_blank">Política de privacidad</a></span></label><button class="go">Crear cuenta</button></form>
 <div class="ft">© ${BRAND}</div></div><script>const s=t=>{f1.classList.toggle('on',t==1);f2.classList.toggle('on',t==2);b1.classList.toggle('on',t==1);b2.classList.toggle('on',t==2)};b1.onclick=()=>s(1);b2.onclick=()=>s(2);document.querySelectorAll('.sh').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling,h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Ocultar':'Mostrar'})</script></body></html>`};
 const TRADES={handyman:['Handyman / Mantenimiento general',['Reparación general (por hora)','Instalación de TV / repisas','Armado de muebles','Reparación de drywall','Cambio de cerraduras']],plomeria:['Plomería',['Destape de drenaje','Cambio de llave / grifo','Reparación de fuga','Instalación de calentador de agua','Instalación de inodoro']],electricidad:['Electricidad',['Instalación de tomacorriente','Instalación de lámpara / ventilador','Cambio de panel eléctrico','Diagnóstico eléctrico','Instalación de interruptor']],pintura:['Pintura',['Pintura interior (por cuarto)','Pintura exterior','Pintura de gabinetes','Retoque de paredes','Pintura de cerca / deck']],limpieza:['Limpieza',['Limpieza regular','Limpieza profunda','Limpieza de mudanza','Limpieza post-construcción','Limpieza de ventanas']],jardineria:['Jardinería / Landscaping',['Corte de césped','Poda de árboles y arbustos','Instalación de mulch / piedra','Limpieza de jardín','Instalación de riego']],hvac:['A/C y calefacción (HVAC)',['Mantenimiento de A/C','Diagnóstico / reparación de A/C','Instalación de unidad','Carga de refrigerante','Limpieza de ductos']],techos:['Techos',['Reparación de goteras','Reemplazo de tejas','Instalación de techo nuevo','Inspección de techo','Limpieza de canaletas']],pisos:['Pisos y remodelación',['Instalación de piso (por pie²)','Instalación de azulejo','Remodelación de baño','Remodelación de cocina','Reparación de piso']],construccion:['Construcción',['Mano de obra (por hora)','Framing / estructura','Concreto / losa','Ampliación / adición','Permisos y gestión']],otro:['Otro tipo de servicio',[]]};
@@ -178,17 +178,31 @@ async function doLogin(req,env,u){
   if(await rlBlocked(env,'l:ei:'+email+':'+ip,5,W15)||await rlBlocked(env,'l:e:'+email,20,W15)||await rlBlocked(env,'l:i:'+ip,30,W15))return HT(loginPage('Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.','login',env),429);
   const r=await env.DB.prepare('select * from users where email=?').bind(email).first();
   const ok=r?safeEq(await hashPw(pw,r.salt),r.pw_hash):(await hashPw(pw,'AAAAAAAAAAAAAAAAAAAAAA'),false);
-  if(!ok){await rlHit(env,'l:ei:'+email+':'+ip,W15);await rlHit(env,'l:e:'+email,W15);await rlHit(env,'l:i:'+ip,W15);return HT(loginPage('Correo o contraseña incorrectos.','login',env),401)}
+  if(!ok){await rlHit(env,'l:ei:'+email+':'+ip,W15);await rlHit(env,'l:e:'+email,W15);await rlHit(env,'l:i:'+ip,W15);return HT(loginPage('Usuario o contraseña incorrectos.','login',env),401)}
   await env.DB.prepare('delete from rate where k in (?,?)').bind('l:e:'+email,'l:ei:'+email+':'+ip).run();
   return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,r,u.protocol==='https:')}});
 }
 
 const simplePage=(title,inner)=>HT(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${BRAND}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B1220;font-family:system-ui,sans-serif;padding:16px}.c{background:#fff;border-radius:18px;padding:26px;width:100%;max-width:380px}h1{margin:0 0 12px;font-size:22px;color:#0B1220}p{color:#64748b;font-size:14px;line-height:1.5}label{display:block;font-size:13px;color:#64748b;margin-top:10px}input{width:100%;padding:12px;font-size:16px;border:1px solid #d6dbe6;border-radius:10px;margin-top:4px}.go{width:100%;margin-top:16px;padding:13px;background:#2563EB;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer}a{color:#2563EB}.lk{word-break:break-all;background:#f1f5f9;padding:10px;border-radius:8px;font-size:12px;margin-top:10px}</style></head><body><div class="c"><h1>${title}</h1>${inner}</div></body></html>`);
+const changePwPage=err=>simplePage('Cambia tu contraseña',`<h1>Crea tu contraseña</h1><p>Entraste con una clave temporal. Elige una nueva para continuar.</p>${err?`<p style="color:#b3261e">${esc(err)}</p>`:''}<form method="post" action="/auth/force-change"><label>Nueva contraseña (mínimo 8)</label><input name="new" type="password" required minlength="8" autocomplete="new-password"><label>Repite la contraseña</label><input name="new2" type="password" required minlength="8" autocomplete="new-password"><button class="go">Guardar y entrar</button></form><p style="margin-top:14px"><a href="/auth/logout">Salir</a></p>`);
+const mcOn=(env,id)=>env.DB.prepare('select 1 x from settings where k=?').bind('mc:'+id).first();
+const mcSet=(env,id)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('mc:'+id,'1');
+async function doForceChange(req,env,u){const me=await getUser(req,env);if(!me)return Response.redirect(u.origin+'/login',302);
+  if(!(await mcOn(env,me.id)))return Response.redirect(u.origin+'/admin',302);
+  if(await rlBlocked(env,'fc:'+me.id,10,36e5))return changePwPage('Demasiados intentos. Espera un rato e inténtalo de nuevo.');await rlHit(env,'fc:'+me.id,36e5);
+  const f=await req.formData(),a=String(f.get('new')||''),b=String(f.get('new2')||'');
+  if(a.length<8)return changePwPage('La contraseña debe tener al menos 8 caracteres.');
+  if(a!==b)return changePwPage('Las dos contraseñas no coinciden.');
+  const r=await env.DB.prepare('select * from users where id=?').bind(me.id).first();if(!r)return Response.redirect(u.origin+'/login',302);
+  if(safeEq(await hashPw(a,r.salt),r.pw_hash))return changePwPage('Elige una contraseña distinta a la temporal.');
+  const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),ck=(req.headers.get('cookie')||'').match(/(?:^|;\s*)sid=([\w-]+)/),keep=ck?await sha(ck[1]):'';
+  await env.DB.batch([env.DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(a,salt),salt,me.id),env.DB.prepare('delete from sessions where user_id=? and id!=?').bind(me.id,keep),env.DB.prepare('delete from settings where k=?').bind('mc:'+me.id)]);
+  return new Response(null,{status:302,headers:{location:'/admin','cache-control':'no-store'}})}
 async function doForgot(req,env,u,ctx){
   if(await rlBlocked(env,'f:i:'+clientIp(req),10,36e5))return simplePage('Demasiados intentos','<p>Espera un rato e inténtalo de nuevo.</p>');await rlHit(env,'f:i:'+clientIp(req),36e5);
   const f=await req.formData(),email=String(f.get('email')||'').trim().toLowerCase();
   const usr=await env.DB.prepare('select id from users where email=?').bind(email).first();let link='';
-  if(usr){
+  if(usr&&email.includes('@')){
     const t=tok()+tok();await env.DB.prepare('delete from resets where user_id=?').bind(usr.id).run();
     await env.DB.prepare('insert into resets(token_hash,user_id,expires) values(?,?,?)').bind(await sha(t),usr.id,Date.now()+36e5).run();
     link=u.origin+'/reset?t='+t;
@@ -1159,23 +1173,23 @@ async function api0(req,env,ctx,u,me){
     await DB.batch([DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(np,salt),salt,me.id),DB.prepare('delete from sessions where user_id=? and id!=?').bind(me.id,keep)]);return J({ok:1});
   }
   if(t==='users'){
-    if(m==='GET'){const us=(await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results,xs={};((await DB.prepare("select k,v from settings where k like 'xr:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=JSON.parse(r.v)}catch(e){}});return J(us.map(x=>({...x,extra:xs[x.id]||[]})))}
+    if(m==='GET'){const us=(await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results,xs={},mcs=new Set(((await DB.prepare("select k from settings where k like 'mc:%'").all()).results||[]).map(r=>r.k.slice(3)));((await DB.prepare("select k,v from settings where k like 'xr:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=JSON.parse(r.v)}catch(e){}});return J(us.map(x=>({...x,extra:xs[x.id]||[],must_change:mcs.has(x.id)})))}
     if(m==='POST'&&!id){
       const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),sp=Array.isArray(body.roles)?splitRoles(body.roles):null,rl=sp?sp.role:(['worker','inspector','sales','lead'].includes(body.role)?body.role:'office');
-      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return J({error:'bad_email'},400);
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&!/^[a-z0-9._-]{3,30}$/.test(email))return J({error:'bad_email'},400);
       if(pw.length<8)return J({error:'short_password'},400);
       if(await DB.prepare('select 1 x from users where email=?').bind(email).first())return J({error:'email_taken'},409);
       {const bl=await billCheckUser(env,cid);if(bl)return J(bl,403)}
       let wid=null;if(rl!=='office'){if(!(await owns('workers',body.worker_id)))return J({error:'need_worker'},400);wid=body.worker_id}
       const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16))),nid=uid();
-      await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();if(sp&&sp.extra.length)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+nid,JSON.stringify(sp.extra)).run();return J({id:nid});
+      await DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt,role,worker_id) values(?,?,?,?,?,?,?,?)').bind(nid,cid,email,String(body.name||'').trim().slice(0,80),await hashPw(pw,salt),salt,rl,wid).run();await mcSet(env,nid).run();if(sp&&sp.extra.length)await DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+nid,JSON.stringify(sp.extra)).run();return J({id:nid});
     }
     const tu=id&&await DB.prepare('select id,role from users where id=? and company_id=?').bind(id,cid).first();
     if(!tu)return J({error:'not_found'},404);
     if(m==='PUT'){
       if(tu.role==='owner')return J({error:'forbidden'},403);
       const st=[];
-      if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id))}
+      if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id),mcSet(env,id))}
       if(body.name!==undefined)st.push(DB.prepare('update users set name=? where id=?').bind(String(body.name).trim().slice(0,80),id));
       if(Array.isArray(body.roles)){const sp=splitRoles(body.roles);if(!sp)return J({error:'bad_role'},400);
         if(sp.role!=='office'){const wid=body.worker_id||(await DB.prepare('select worker_id from users where id=?').bind(id).first()||{}).worker_id;if(!(await owns('workers',wid)))return J({error:'need_worker'},400);st.push(DB.prepare('update users set role=?,worker_id=? where id=?').bind(sp.role,wid,id))}
@@ -1715,6 +1729,7 @@ async function handle(req,env,ctx){
     if(p==='/auth/forgot'&&m==='POST')return await doForgot(req,env,u,ctx);
     if(p==='/reset'&&m==='GET'){const t=u.searchParams.get('t');return (await resetUser(env,t))?simplePage('Nueva contraseña',`<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${esc(t)}"><label>Nueva contraseña (mínimo 8)</label><input name="password" type="password" minlength="8" required autocomplete="new-password"><button class="go">Guardar</button></form>`):simplePage('Enlace vencido',`<p>Este enlace ya no es válido.</p><p><a href="/forgot">Pedir otro</a></p>`)}
     if(p==='/auth/reset'&&m==='POST')return await doReset(req,env);
+    if(p==='/auth/force-change'&&m==='POST')return await doForceChange(req,env,u);
     if(p==='/push/latest'&&m==='POST'){const b=await req.json().catch(()=>({})),ep=String(b.endpoint||'');if(!ep||ep.length>800)return J({});const sub=await env.DB.prepare('select company_id from push_subs where endpoint=?').bind(ep).first();if(!sub)return J({});const n=await env.DB.prepare('select title,body,path from notifications where company_id=? order by at desc limit 1').bind(sub.company_id).first();return J(n||{})}
     {const mo=p.match(/^\/auth\/oauth\/(google|microsoft)(\/callback)?$/);if(mo&&m==='GET')return mo[2]?await oauthCallback(req,env,u,mo[1]):await oauthStart(env,u,mo[1])}
     if(p==='/auth/login'&&m==='POST')return await doLogin(req,env,u);
@@ -1732,6 +1747,7 @@ async function handle(req,env,ctx){
       if(!me){return p.startsWith('/api/')?J({error:'unauthorized'},401):(p==='/admin/sw.js'?new Response('',{status:401}):Response.redirect(u.origin+'/login',302))}
       if(m!=='GET'){const o=req.headers.get('origin'),sf=req.headers.get('sec-fetch-site');if((o&&o!==u.origin)||(sf&&!['same-origin','none'].includes(sf)))return J({error:'forbidden'},403)}
       if(me.company_id&&!isStaff(env,me)&&await env.DB.prepare('select 1 x from settings where k=?').bind('off:'+me.company_id).first())return p.startsWith('/api/')?J({error:'suspended'},403):HT('<meta name=viewport content="width=device-width,initial-scale=1"><body style="font:17px system-ui;padding:32px;text-align:center"><h2>Cuenta pausada</h2><p>Escríbenos para reactivarla.</p><p><a href="/auth/logout">Cerrar sesión</a></p>',403);
+      if(await mcOn(env,me.id)){if(p.startsWith('/api/'))return J({error:'must_change'},403);if(p==='/admin/sw.js')return new Response('',{status:403});return changePwPage('')}
       if(p==='/admin/sw.js')return new Response(SW_JS,{headers:{'content-type':'text/javascript','service-worker-allowed':'/admin','cache-control':'no-cache'}});
       if(p.startsWith('/api/admin/'))return await api(req,env,ctx,u,me);
       return HT(ADMIN_HTML);

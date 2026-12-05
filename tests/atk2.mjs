@@ -4,7 +4,7 @@ const raw=async(ck,m,p,body,hdr={})=>{const r=await fetch(B+p,{method:m,redirect
 const A=fs.readFileSync('/tmp/sid','utf8').trim();
 const api=(ck,m,p,b,h)=>raw(ck,m,'/api/admin/'+p,b,h);
 const F=[];const flag=(k,d)=>{F.push(k+' :: '+d);console.log('❌',k,d)};
-const login=async(em,pw)=>{const r=await fetch(B+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t','content-type':'application/x-www-form-urlencoded'},body:`email=${em}&password=${pw}`});return (r.headers.get('set-cookie')||'').split(';')[0]};
+const login=async(em,pw)=>{const r=await fetch(B+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t','content-type':'application/x-www-form-urlencoded'},body:`email=${em}&password=${pw}`});const ck=(r.headers.get('set-cookie')||'').split(';')[0];if(r.status===302&&ck){const pr=await fetch(B+'/api/admin/bootstrap',{headers:{cookie:'lt=t; '+ck}});if(pr.status===403){const tmp=pw+'#tmp';await fetch(B+'/auth/force-change',{method:'POST',redirect:'manual',headers:{cookie:'lt=t; '+ck,origin:B,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({new:tmp,new2:tmp}).toString()});await fetch(B+'/api/admin/password',{method:'PUT',headers:{cookie:'lt=t; '+ck,origin:B,'content-type':'application/json'},body:JSON.stringify({current:tmp,new:pw})})}}return ck};
 const bo=(await api(A,'GET','bootstrap')).j;const jid=bo.jobs[0].id,w=bo.workers[0];
 // create worker & office users
 await api(A,'POST','users',{email:'wk@t.co',name:'W',password:'secret123',role:'worker',worker_id:w.id});
