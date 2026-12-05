@@ -30,13 +30,15 @@ const sha=async s=>b64uEnc(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 function safeEq(a,b){if(a.length!==b.length)return false;let r=0;for(let i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0}
 async function newSession(env,u,https){
   const t=tok()+tok();
-  await env.DB.prepare('insert into sessions(id,user_id,company_id,expires) values(?,?,?,?)').bind(await sha(t),u.id,u.company_id,Date.now()+30*864e5).run();
+  await env.DB.batch([env.DB.prepare('insert into sessions(id,user_id,company_id,expires) values(?,?,?,?)').bind(await sha(t),u.id,u.company_id,Date.now()+30*864e5),env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('ll:'+u.id,String(Date.now()))]);
   return `sid=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${https?'; Secure':''}`;
 }
 async function getUser(req,env){
   const m=(req.headers.get('cookie')||'').match(/(?:^|;\s*)sid=([\w-]+)/);if(!m)return null;
   const s=await env.DB.prepare('select s.expires,u.id,u.email,u.name,u.company_id,u.role,u.worker_id from sessions s join users u on u.id=s.user_id where s.id=?').bind(await sha(m[1])).first();
-  return(!s||s.expires<Date.now())?null:s;
+  if(!s||s.expires<Date.now())return null;
+  if(await env.DB.prepare('select 1 x from settings where k=?').bind('ua:'+s.id).first())return null;
+  return s;
 }
 const loginPage=(err,tab,env,soc)=>{const sg=env&&oauthOn(env,'google'),sm=env&&oauthOn(env,'microsoft'),showSoc=(sg||sm)&&!soc;
 const social=showSoc?`<div class="so">${sg?`<a class="oa" href="/auth/oauth/google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continuar con Google</span></a>`:''}${sm?`<a class="oa" href="/auth/oauth/microsoft"><svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg><span>Continuar con Outlook</span></a>`:''}</div><div class="or"><span>o con tu correo</span></div>`:'';
@@ -180,6 +182,7 @@ async function doLogin(req,env,u){
   const ok=r?safeEq(await hashPw(pw,r.salt),r.pw_hash):(await hashPw(pw,'AAAAAAAAAAAAAAAAAAAAAA'),false);
   if(!ok){await rlHit(env,'l:ei:'+email+':'+ip,W15);await rlHit(env,'l:e:'+email,W15);await rlHit(env,'l:i:'+ip,W15);return HT(loginPage('Usuario o contraseña incorrectos.','login',env),401)}
   await env.DB.prepare('delete from rate where k in (?,?)').bind('l:e:'+email,'l:ei:'+email+':'+ip).run();
+  if(await env.DB.prepare('select 1 x from settings where k=?').bind('ua:'+r.id).first())return HT(loginPage('Tu cuenta está desactivada. Habla con tu jefe.','login',env),403);
   return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,r,u.protocol==='https:')}});
 }
 
@@ -1173,7 +1176,7 @@ async function api0(req,env,ctx,u,me){
     await DB.batch([DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(np,salt),salt,me.id),DB.prepare('delete from sessions where user_id=? and id!=?').bind(me.id,keep)]);return J({ok:1});
   }
   if(t==='users'){
-    if(m==='GET'){const us=(await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results,xs={},mcs=new Set(((await DB.prepare("select k from settings where k like 'mc:%'").all()).results||[]).map(r=>r.k.slice(3)));((await DB.prepare("select k,v from settings where k like 'xr:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=JSON.parse(r.v)}catch(e){}});return J(us.map(x=>({...x,extra:xs[x.id]||[],must_change:mcs.has(x.id)})))}
+    if(m==='GET'){const us=(await DB.prepare('select id,email,name,role,worker_id from users where company_id=? order by created_at').bind(cid).all()).results,xs={},mcs=new Set(((await DB.prepare("select k from settings where k like 'mc:%'").all()).results||[]).map(r=>r.k.slice(3))),uas=new Set(((await DB.prepare("select k from settings where k like 'ua:%'").all()).results||[]).map(r=>r.k.slice(3))),lls={};((await DB.prepare("select k,v from settings where k like 'll:%'").all()).results||[]).forEach(r=>{lls[r.k.slice(3)]=+r.v||0});((await DB.prepare("select k,v from settings where k like 'xr:%'").all()).results||[]).forEach(r=>{try{xs[r.k.slice(3)]=JSON.parse(r.v)}catch(e){}});return J(us.map(x=>({...x,extra:xs[x.id]||[],must_change:mcs.has(x.id),active:!uas.has(x.id),last_login:lls[x.id]||null})))}
     if(m==='POST'&&!id){
       const email=String(body.email||'').trim().toLowerCase(),pw=String(body.password||''),sp=Array.isArray(body.roles)?splitRoles(body.roles):null,rl=sp?sp.role:(['worker','inspector','sales','lead'].includes(body.role)?body.role:'office');
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&!/^[a-z0-9._-]{3,30}$/.test(email))return J({error:'bad_email'},400);
@@ -1190,6 +1193,8 @@ async function api0(req,env,ctx,u,me){
       if(tu.role==='owner')return J({error:'forbidden'},403);
       const st=[];
       if(body.password){const pw=String(body.password);if(pw.length<8)return J({error:'short_password'},400);const salt=b64uEnc(crypto.getRandomValues(new Uint8Array(16)));st.push(DB.prepare('update users set pw_hash=?,salt=? where id=?').bind(await hashPw(pw,salt),salt,id),DB.prepare('delete from sessions where user_id=?').bind(id),mcSet(env,id))}
+      if(body.active===false)st.push(DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('ua:'+id,'1'),DB.prepare('delete from sessions where user_id=?').bind(id));
+      if(body.active===true)st.push(DB.prepare('delete from settings where k=?').bind('ua:'+id));
       if(body.name!==undefined)st.push(DB.prepare('update users set name=? where id=?').bind(String(body.name).trim().slice(0,80),id));
       if(Array.isArray(body.roles)){const sp=splitRoles(body.roles);if(!sp)return J({error:'bad_role'},400);
         if(sp.role!=='office'){const wid=body.worker_id||(await DB.prepare('select worker_id from users where id=?').bind(id).first()||{}).worker_id;if(!(await owns('workers',wid)))return J({error:'need_worker'},400);st.push(DB.prepare('update users set role=?,worker_id=? where id=?').bind(sp.role,wid,id))}
@@ -1197,7 +1202,7 @@ async function api0(req,env,ctx,u,me){
         st.push(sp.extra.length?DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('xr:'+id,JSON.stringify(sp.extra)):DB.prepare('delete from settings where k=?').bind('xr:'+id),DB.prepare('delete from sessions where user_id=?').bind(id));}
       if(st.length)await DB.batch(st);return J({ok:1});
     }
-    if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from settings where k=?').bind('xr:'+id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
+    if(m==='DELETE'){if(tu.role==='owner'||tu.id===me.id)return J({error:'forbidden'},403);await DB.batch([DB.prepare('delete from sessions where user_id=?').bind(id),DB.prepare('delete from settings where k=?').bind('xr:'+id),DB.prepare('delete from settings where k=?').bind('mc:'+id),DB.prepare('delete from settings where k=?').bind('ua:'+id),DB.prepare('delete from settings where k=?').bind('ll:'+id),DB.prepare('delete from users where id=?').bind(id)]);return J({ok:1})}
   }
 
   if(t==='jobs'&&sub==='track'&&m==='POST'){
