@@ -4,8 +4,8 @@ const calls=[];const rf=globalThis.fetch;globalThis.fetch=async(u,i)=>{u=String(
 const {seed}=await import('./_seed.mjs');
 let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined?'':JSON.stringify(x))}};
 const {s,A}=await seed(4934,{empty:true});
-const co=(await A('GET','support/companies')).companies;const cid=co[0].id;ok(NOENF?co[0].plan==='early':co[0].plan==='team'&&co[0].pstatus==='trial','plan inicial',co[0]);
-let r=await A('GET','billing');ok(NOENF?(r.state==='early'&&r.limit===null&&r.used===1&&r.open===false):(r.state==='trial'&&r.limit===5),'estado inicial',r);
+const co=(await A('GET','support/companies')).companies;const cid=co[0].id;ok(NOENF?co[0].plan==='early':co[0].plan==='team'&&co[0].pstatus==='setup','plan inicial',co[0]);
+let r=await A('GET','billing');ok(NOENF?(r.state==='early'&&r.limit===null&&r.used===1&&r.open===false):(r.state==='setup'&&r.limit===5),'estado inicial',r);
 // sin enforce: no limita aunque el plan sea solo
 if(NOENF){await A('POST','support/plan',{cid,plan:'solo',status:'active'});for(const e of ['u2','u3']){r=await A('POST','users',{email:e+'@test.co',name:e,password:'secret123',roles:['office']});ok(!r.error,'sin BILLING_ENFORCE no limita',r)}r=await A('GET','billing');ok(r.enforce===false&&r.open===false,'flags apagados',r);r=await A('POST','billing/checkout',{plan:'team'});ok(r.error==='not_open','checkout cerrado por defecto',r);console.log(fails?'FAILS':'ALL OK');process.exit(0)}
 await A('POST','support/plan',{cid,plan:'xx',status:'active'}).then(r=>ok(r.error==='bad_plan','plan inválido',r));
@@ -36,5 +36,7 @@ w=await raw('/stripe/webhook',ev('customer.subscription.updated',{id:'sub_1',sta
 r=await A('GET','billing');ok(r.state==='canceled','firma mala no cambia nada',r);
 // registro nuevo con enforce = prueba 14 días plan Equipo
 const sg=await fetch(s.origin+'/auth/signup',{method:'POST',redirect:'manual',headers:{cookie:'lt=t',origin:s.origin,'content-type':'application/x-www-form-urlencoded'},body:'company=Nueva&name=Ana&email=ana3@test.co&password=secret123&trade=handyman&agree=on'});ok(sg.status===302,'signup',sg.status);
-const co2=(await A('GET','support/companies')).companies.find(x=>x.name==='Nueva');ok(co2&&co2.plan==='team'&&co2.pstatus==='trial','signup crea prueba',co2);
+const co2=(await A('GET','support/companies')).companies.find(x=>x.name==='Nueva');ok(co2&&co2.plan==='team'&&co2.pstatus==='setup','signup queda pendiente de elegir plan',co2);
+// desde setup, el checkout da 14 días de prueba pidiendo tarjeta
+await A('POST','support/plan',{cid,plan:'team',status:'setup'});calls.length=0;r=await A('POST','billing/checkout',{plan:'solo',interval:'month'});const cs2=calls.find(c=>c[0]==='checkout/sessions');ok(cs2&&/trial_period_days\]=14/.test(cs2[1])&&/payment_method_collection=always/.test(cs2[1]),'checkout desde setup: 14 días con tarjeta',cs2);
 console.log(fails?'FAILS':'ALL OK');setTimeout(()=>process.exit(0),200)

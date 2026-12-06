@@ -131,7 +131,7 @@ async function doSignup(req,env,u){
     env.DB.prepare('insert into users(id,company_id,email,name,pw_hash,salt) values(?,?,?,?,?,?)').bind(id,cid,email,name,await hashPw(pw,salt),salt),
     env.DB.prepare('insert into settings(k,v) values(?,?)').bind('cfg:'+cid,JSON.stringify({trade})),
     ...TRADES[trade][1].map(n=>env.DB.prepare('insert into services(id,company_id,name,price) values(?,?,?,0)').bind(uid(),cid,n)),
-    ...(env.BILLING_ENFORCE==='1'?[env.DB.prepare('insert into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify({plan:'team',status:'trial',trial_end:Date.now()+14*864e5,cus:'',sub:'',interval:'',upd:Date.now()}))]:[])]);
+    ...(env.BILLING_ENFORCE==='1'?[env.DB.prepare('insert into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify({plan:'team',status:'setup',trial_end:0,cus:'',sub:'',interval:'',upd:Date.now()}))]:[])]);
   return new Response(null,{status:302,headers:{location:'/admin','set-cookie':await newSession(env,{id,company_id:cid},u.protocol==='https:')}});
 }
 
@@ -628,7 +628,7 @@ async function ckSession(env,body,bs,acct){if(bs){try{return await stripeReq(env
   return await stripeReq(env,'POST','checkout/sessions',body,acct,CK_VER)}
 async function getStripe(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('stripe:'+cid).first();try{return JSON.parse((r||{}).v||'{}')}catch(e){return{}}}
 const PLANS={solo:{n:'Solo',users:1,m:25,y:250},team:{n:'Equipo',users:5,m:39,y:390},biz:{n:'Negocio',users:15,m:50,y:500,extra:5}};
-const BILL_ST=['early','trial','active','past_due','canceled'];
+const BILL_ST=['early','setup','trial','active','past_due','canceled'];
 async function getBill(env,cid){const r=await env.DB.prepare('select v from settings where k=?').bind('bill:'+cid).first();let b={};try{b=JSON.parse((r||{}).v||'{}')}catch(e){}return{plan:b.plan||'early',status:b.status||'early',trial_end:b.trial_end||0,cus:b.cus||'',sub:b.sub||'',interval:b.interval||'',upd:b.upd||0,pd:b.pd||0}}
 const putBill=(env,cid,b)=>env.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify(b)).run();
 const BILL_GRACE=5*864e5;
@@ -636,7 +636,7 @@ function billAccess(b){const st=billState(b);if(st==='early'||st==='active'||st=
 const billLimit=b=>b.plan==='early'?null:(PLANS[b.plan]||PLANS.solo).users;
 const billState=b=>b.plan==='early'||b.status==='early'?'early':(b.status==='trial'&&b.trial_end&&b.trial_end<Date.now()?'trial_expired':b.status);
 async function billCheckUser(env,cid){if(env.BILLING_ENFORCE!=='1')return null;const b=await getBill(env,cid),st=billState(b);if(st==='early')return null;
-  if(['trial_expired','canceled','past_due'].includes(st))return{error:'plan_inactive',msg:st==='trial_expired'?'Tu prueba terminó. Elige un plan para agregar personas.':'Tu suscripción no está al día. Actualízala para agregar personas.'};
+  if(['setup','trial_expired','canceled','past_due'].includes(st))return{error:'plan_inactive',msg:st==='setup'?'Primero elige tu plan para agregar personas.':st==='trial_expired'?'Tu prueba terminó. Elige un plan para agregar personas.':'Tu suscripción no está al día. Actualízala para agregar personas.'};
   const n=(await env.DB.prepare('select count(*) n from users where company_id=?').bind(cid).first()).n,lim=billLimit(b);
   if(n>=lim)return{error:'plan_limit',limit:lim,plan:b.plan,msg:'Tu plan '+PLANS[b.plan].n+' incluye '+lim+(lim===1?' usuario':' usuarios')+'. Pasa a un plan más grande para agregar más.'};return null}
 async function billFromSub(env,ev){const sb=ev.data.object,md=sb.metadata||{},cid=md.cid;if(!cid||!PLANS[md.plan])return;
@@ -1340,8 +1340,8 @@ async function api0(req,env,ctx,u,me){
     if(m==='GET'&&!id)return J({plan:b.plan,status:b.status,state:billState(b),trial_end:b.trial_end||null,interval:b.interval,limit:billLimit(b),used,enforce:env.BILLING_ENFORCE==='1',open,portal:!!(open&&b.cus),plans:PLANS});
     if(m==='POST'&&id==='checkout'){if(!open)return J({error:'not_open'},400);const pn=PLANS[body.plan];if(!pn)return J({error:'bad_plan'},400);const iv=body.interval==='year'?'year':'month';
       try{if(!b.cus){const co=await DB.prepare('select name from companies where id=?').bind(cid).first(),c=await stripeReq(env,'POST','customers',{email:me.email,name:(co||{}).name||'',metadata:{cid}});b.cus=c.id;await putBill(env,cid,b)}
-        const td=b.status==='trial'&&b.trial_end>Date.now()?Math.max(1,Math.ceil((b.trial_end-Date.now())/864e5)):0;
-        const ses=await stripeReq(env,'POST','checkout/sessions',{mode:'subscription',customer:b.cus,client_reference_id:cid,line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:(iv==='year'?pn.y:pn.m)*100,recurring:{interval:iv},product_data:{name:'OPERIX '+pn.n}}}],subscription_data:{metadata:{cid,plan:body.plan,interval:iv},...(td?{trial_period_days:td}:{})},metadata:{cid,plan:body.plan},success_url:u.origin+'/admin?billing=ok',cancel_url:u.origin+'/admin?billing=cancel',allow_promotion_codes:true});
+        const td=b.status==='setup'&&!b.sub?14:(b.status==='trial'&&b.trial_end>Date.now()?Math.max(1,Math.ceil((b.trial_end-Date.now())/864e5)):0);
+        const ses=await stripeReq(env,'POST','checkout/sessions',{mode:'subscription',customer:b.cus,client_reference_id:cid,line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:(iv==='year'?pn.y:pn.m)*100,recurring:{interval:iv},product_data:{name:'OPERIX '+pn.n}}}],payment_method_collection:'always',subscription_data:{metadata:{cid,plan:body.plan,interval:iv},...(td?{trial_period_days:td,trial_settings:{end_behavior:{missing_payment_method:'cancel'}}}:{})},metadata:{cid,plan:body.plan},success_url:u.origin+'/admin?billing=ok',cancel_url:u.origin+'/admin?billing=cancel',allow_promotion_codes:true});
         return J({url:ses.url})}catch(e){return J({error:'stripe_error',msg:String(e.message||e).slice(0,200)},502)}}
     if(m==='POST'&&id==='sync'){if(!open||!b.cus)return J({ok:1,synced:false});try{const l=await stripeReq(env,'GET','subscriptions?customer='+encodeURIComponent(b.cus)+'&status=all&limit=5'),sb=((l.data)||[]).find(x=>x.metadata&&x.metadata.cid===cid);if(sb)await billFromSub(env,{type:'customer.subscription.updated',created:Math.floor(Date.now()/1000),data:{object:sb}});return J({ok:1,synced:!!sb})}catch(e){return J({error:'stripe_error'},502)}}
     if(m==='POST'&&id==='portal'){if(!open||!b.cus)return J({error:'not_open'},400);try{const ps=await stripeReq(env,'POST','billing_portal/sessions',{customer:b.cus,return_url:u.origin+'/admin'});return J({url:ps.url})}catch(e){return J({error:'stripe_error',msg:String(e.message||e).slice(0,200)},502)}}

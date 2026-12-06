@@ -9,6 +9,7 @@ let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined
 const {s,A}=await seed(4935,{empty:true});
 const cid=(await A('GET','support/companies')).companies[0].id;CID=cid;
 const setBill=o=>s.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify({plan:'team',status:'trial',trial_end:0,cus:'cus_P1',sub:'',interval:'',upd:0,pd:0,...o})).run();
+await setBill({status:'active'});
 // empleado (rol oficina) creado mientras estaba activo
 await A('POST','users',{email:'emp@test.co',name:'Emp',password:'secret123',roles:['office']});
 const rawLogin=async(e,p)=>{const r=await fetch(s.origin+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t',origin:s.origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:e,password:p}).toString()});return (r.headers.get('set-cookie')||'').split(';')[0]};
@@ -18,8 +19,14 @@ await fetch(s.origin+'/auth/force-change',{method:'POST',redirect:'manual',heade
 const E=async(m,p,b)=>{const x=await fetch(s.origin+'/api/admin/'+p,{method:m,headers:{'content-type':'application/json',cookie:'lt=t; '+empSid,origin:s.origin},body:b?JSON.stringify(b):undefined});return{s:x.status,b:await x.json().catch(()=>({}))}};
 const O=async(m,p,b)=>{const x=await fetch(s.origin+'/api/admin/'+p,{method:m,headers:{'content-type':'application/json',cookie:'lt=t; '+(await ownerSid()),origin:s.origin},body:b?JSON.stringify(b):undefined});return{s:x.status,b:await x.json().catch(()=>({}))}};
 let _o;const ownerSid=async()=>_o||(_o=await rawLogin('lee@test.co','secret123'));
+await setBill({status:'trial',trial_end:Date.now()+864e5});
 // 1. prueba vigente
 let r=await O('GET','bootstrap');ok(r.s===200&&r.b.billing&&r.b.billing.state==='trial'&&r.b.billing.owner===true,'prueba vigente entra',r);
+// 1b. recién registrado sin plan: bloquea al dueño y no al staff
+await setBill({status:'setup',trial_end:0,cus:''});
+r=await O('GET','bootstrap');ok(r.s===402&&r.b.state==='setup'&&r.b.owner===true,'sin plan elegido bloquea al dueño',r);
+r=await O('GET','billing');ok(r.s===200&&r.b.state==='setup','dueño ve planes en setup',r);
+await setBill({status:'trial',trial_end:Date.now()+864e5});
 // 2. prueba vencida
 await setBill({status:'trial',trial_end:Date.now()-1000});
 r=await O('GET','bootstrap');ok(r.s===402&&r.b.error==='plan_inactive'&&r.b.state==='trial_expired'&&r.b.owner===true,'prueba vencida bloquea al dueño',r);
