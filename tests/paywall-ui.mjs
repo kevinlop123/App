@@ -1,0 +1,15 @@
+process.env.STAFF_EMAILS='lee@test.co';process.env.BILLING_ENFORCE='1';process.env.BILLING_CHECKOUT='1';process.env.STRIPE_SECRET_KEY='sk_test_fake';
+const rf=globalThis.fetch;globalThis.fetch=async(u,i)=>{u=String(u);if(u.startsWith('https://api.stripe.com/v1/')){const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});return J({id:'x',url:'https://checkout.stripe.test/s1',data:[]})}return rf(u,i)};
+import {createRequire} from 'module';const require=createRequire(import.meta.url);const {chromium}=require('playwright');
+const {seed}=await import('./_seed.mjs');const {s,A}=await seed(4936,{empty:true});
+const cid=(await A('GET','support/companies')).companies[0].id;
+await s.DB.prepare('insert or replace into settings(k,v) values(?,?)').bind('bill:'+cid,JSON.stringify({plan:'team',status:'trial',trial_end:Date.now()-1000,cus:'cus_1',sub:'',interval:'',upd:0,pd:0})).run();
+const ck=(await fetch(s.origin+'/auth/login',{method:'POST',redirect:'manual',headers:{cookie:'lt=t',origin:s.origin,'content-type':'application/x-www-form-urlencoded'},body:'email=lee@test.co&password=secret123'})).headers.get('set-cookie').split(';')[0];
+const b=await chromium.launch();const cx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});await cx.addCookies([{name:'lt',value:'t',url:s.origin},{name:ck.split('=')[0],value:ck.split('=')[1],url:s.origin}]);
+const p=await cx.newPage();const errs=[];p.on('pageerror',e=>errs.push(String(e)));
+await p.goto(s.origin+'/admin');await p.waitForTimeout(1500);await p.screenshot({path:'/tmp/pw1.png'});
+const t=await p.evaluate(()=>document.querySelector('#app').innerText);let f=0;const ok=(c,n)=>{if(!c){f++;console.log('FAIL',n)}else console.log('ok',n)};
+ok(/Tu prueba gratis terminó/.test(t)&&/Elige tu plan/.test(t)&&/Descargar mis datos/.test(t)&&/Salir/.test(t),'pantalla de bloqueo del dueño');
+ok(await p.evaluate(()=>document.querySelectorAll('[data-pl]').length)===6,'botones de plan (3 planes x mensual/anual)');
+ok(await p.evaluate(()=>document.querySelector('#nav').innerHTML.trim()==='' ),'sin menú de navegación');
+ok(errs.length===0,'sin errores '+errs.join('|'));await b.close();s.close();process.exit(f?1:0);

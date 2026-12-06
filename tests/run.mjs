@@ -2,7 +2,7 @@
 // 1) self-contained suites start their own server; 2) "shared server" suites run against one seeded server.
 import {spawn} from 'node:child_process';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url));
-const SELF=['e2e','oauth','invoice-race','userpw'],SHARED=['atk','atk2','atk3','t15','t16'];
+const SELF=['e2e','oauth','invoice-race','userpw','billing','paywall'],SHARED=['atk','atk2','atk3','t15','t16'];
 const run=(file,env={})=>new Promise(ok=>{let out='';const p=spawn(process.execPath,[path.join(dir,file+'.mjs')],{env:{...process.env,STAFF_EMAILS:'lee@test.co',...env},cwd:dir});p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>out+=d);const t=setTimeout(()=>p.kill(),240000);p.on('close',code=>{clearTimeout(t);ok({file,code,out})})});
 const results=[];
 for(const f of SELF)results.push(await run(f));
