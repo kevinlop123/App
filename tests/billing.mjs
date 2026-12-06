@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 process.env.STAFF_EMAILS='lee@test.co';const NOENF=!!process.env.NOENF;if(!NOENF){process.env.BILLING_ENFORCE='1';process.env.BILLING_CHECKOUT='1'}process.env.STRIPE_SECRET_KEY='sk_test_fake';process.env.STRIPE_WEBHOOK_SECRET='whsec_c';process.env.STRIPE_BILLING_WEBHOOK_SECRET='whsec_b';
-const calls=[];const rf=globalThis.fetch;globalThis.fetch=async(u,i)=>{u=String(u);if(u.startsWith('https://api.stripe.com/v1/')){const p=u.slice(26),b=i&&i.body?decodeURIComponent(String(i.body)):'';calls.push([p,b]);const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});if(p==='customers')return J({id:'cus_T1'});if(p==='checkout/sessions')return J({id:'cs_1',url:'https://checkout.stripe.test/s1'});if(p==='billing_portal/sessions')return J({url:'https://portal.stripe.test/p1'});return J({})}return rf(u,i)};
+const calls=[];const rf=globalThis.fetch;globalThis.fetch=async(u,i)=>{u=String(u);if(u.startsWith('https://api.stripe.com/v1/')){const p=u.slice(26),b=i&&i.body?decodeURIComponent(String(i.body)):'';calls.push([p,b]);const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});if(p==='customers')return J({id:'cus_T1'});if(p==='checkout/sessions')return J({id:'cs_1',url:'https://checkout.stripe.test/s1',client_secret:'cs_secret_1'});if(p==='billing_portal/sessions')return J({url:'https://portal.stripe.test/p1'});return J({})}return rf(u,i)};
 const {seed}=await import('./_seed.mjs');
 let fails=0;const ok=(c,m,x)=>{if(!c){fails++;console.log('FAIL',m,x===undefined?'':JSON.stringify(x))}};
 const {s,A}=await seed(4934,{empty:true});
@@ -20,6 +20,7 @@ r=await A('POST','users',{email:'u4@test.co',name:'U4',password:'secret123',role
 r=await A('POST','billing/checkout',{plan:'zzz'});ok(r.error==='bad_plan','plan malo checkout',r);
 await A('POST','support/plan',{cid,plan:'team',status:'trial',trial_days:5});
 r=await A('POST','billing/checkout',{plan:'team',interval:'year'});ok(r.url==='https://checkout.stripe.test/s1','checkout url',r);
+r=await A('POST','billing/checkout',{plan:'team',interval:'year',embed:1});ok(r.url==='https://checkout.stripe.test/s1'&&!r.client_secret,'embed sin pk cae a redirect',r);process.env.STRIPE_PUBLISHABLE_KEY='pk_test_fake';calls.length=0;r=await A('POST','billing/checkout',{plan:'team',interval:'year',embed:1});const ce=calls.find(c=>c[0]==='checkout/sessions');ok(r.client_secret==='cs_secret_1'&&r.pk==='pk_test_fake'&&!r.url&&ce&&/ui_mode=embedded_page/.test(ce[1])&&/return_url=/.test(ce[1])&&!/success_url/.test(ce[1]),'embed devuelve client_secret',{r,ce});delete process.env.STRIPE_PUBLISHABLE_KEY;calls.length=0;r=await A('POST','billing/checkout',{plan:'team',interval:'year'});
 const cs=calls.find(c=>c[0]==='checkout/sessions');ok(cs&&/mode=subscription/.test(cs[1])&&/unit_amount\]=39000/.test(cs[1])&&/interval\]=year/.test(cs[1])&&/trial_period_days\]=5/.test(cs[1])&&/metadata\]\[plan\]=team/.test(cs[1]),'cuerpo checkout',cs);
 r=await A('POST','billing/portal',{});ok(r.url==='https://portal.stripe.test/p1','portal',r);
 // webhook
