@@ -277,6 +277,7 @@ async function vapid(env){
   await env.DB.prepare("insert or ignore into settings(k,v) values('vapid',?)").bind(JSON.stringify(v)).run();
   return JSON.parse((await env.DB.prepare("select v from settings where k='vapid'").first()).v);
 }
+const pushHostOk=ep=>{try{const x=new URL(String(ep||''));if(x.protocol!=='https:'||x.username||x.password||x.port&&x.port!=='443'||String(ep).length>600)return false;const h=x.hostname.toLowerCase();return h==='fcm.googleapis.com'||h.endsWith('.push.apple.com')||h==='updates.push.services.mozilla.com'||h.endsWith('.push.services.mozilla.com')||h.endsWith('.notify.windows.com')||h.endsWith('.push.microsoft.com')}catch(e){return false}};
 async function pushAll(env,cid){
   const subs=(await env.DB.prepare("select ps.* from push_subs ps where ps.company_id=? and not exists(select 1 from users u where u.company_id=ps.company_id and lower(u.email)=lower(ps.email) and u.role='worker')").bind(cid).all()).results;if(!subs.length)return;
   const v=await vapid(env);
@@ -286,7 +287,7 @@ async function pushAll(env,cid){
     try{
       const head=e64({typ:'JWT',alg:'ES256'})+'.'+e64({aud:new URL(s.endpoint).origin,exp:Math.floor(Date.now()/1000)+43200,sub:'mailto:'+(s.email||'admin@example.com')});
       const sig=b64uEnc(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(head)));
-      const r=await fetch(s.endpoint,{method:'POST',headers:{TTL:'86400',Urgency:'high',Authorization:`vapid t=${head}.${sig}, k=${v.pub}`}});
+      if(!pushHostOk(s.endpoint))return;const r=await fetch(s.endpoint,{method:'POST',headers:{TTL:'86400',Urgency:'high',Authorization:`vapid t=${head}.${sig}, k=${v.pub}`},signal:AbortSignal.timeout(8000)});
       if(r.status===404||r.status===410)await env.DB.prepare('delete from push_subs where endpoint=?').bind(s.endpoint).run();
     }catch(e){}
   }));
@@ -1042,12 +1043,13 @@ async function api(req,env,ctx,u,me){
 async function apiRole(req,env,ctx,u,me){
   const role=me.role||'owner',DB=env.DB,cid=me.company_id,m=req.method,[t,id,sub]=u.pathname.replace('/api/admin/','').split('/');
   const J2=(o,c)=>new Response(JSON.stringify(o),{status:c||200,headers:{'content-type':'application/json'}});
-  const inspAll=async()=>((await DB.prepare("select k,v from settings where k like 'insp:%'").all()).results||[]).map(parseInsp).filter(Boolean);
-  const woAll=async()=>((await DB.prepare("select k,v from settings where k like 'wo:%'").all()).results||[]).map(r=>{try{const o=JSON.parse(r.v);return{job_id:r.k.slice(3),token:o.token,signed:!!o.signed_at,name:o.name||'',at:o.signed_at||null}}catch(e){return null}}).filter(Boolean);
+  const inspAll=async()=>((await DB.prepare("select k,v from settings where k like 'insp:%' and substr(k,6) in (select id from jobs where company_id=?)").bind(cid).all()).results||[]).map(parseInsp).filter(Boolean);
+  const woAll=async()=>((await DB.prepare("select k,v from settings where k like 'wo:%' and substr(k,4) in (select id from jobs where company_id=?)").bind(cid).all()).results||[]).map(r=>{try{const o=JSON.parse(r.v);return{job_id:r.k.slice(3),token:o.token,signed:!!o.signed_at,name:o.name||'',at:o.signed_at||null}}catch(e){return null}}).filter(Boolean);
   const jobOk=async jid=>jid&&await DB.prepare('select 1 x from jobs where id=? and company_id=?').bind(jid,cid).first();
   const by=async k=>(await DB.prepare('select v from settings where k=?').bind('by:'+k).first()||{}).v;
   const mineJ=async jid=>role==='sales'&&jid&&(await by(jid))===me.id&&await jobOk(jid);
   const inspMine=async jid=>{if(!jid||!me.worker_id)return null;const r=await DB.prepare('select v from settings where k=?').bind('insp:'+jid).first();if(!r)return null;const o=parseInsp({k:'insp:'+jid,v:r.v});return o&&o.worker_id===me.worker_id&&await jobOk(jid)?o:null};
+  if(env.BILLING_ENFORCE==='1'&&t==='jobs'&&sub==='inspection'){const acc=billAccess(await getBill(env,cid));if(!acc.ok)return J2({error:'plan_inactive',state:acc.state,owner:role==='owner'},402)}
   // ---- inspección: programar / completar ----
   if(t==='jobs'&&sub==='inspection'&&m==='PUT'){
     if(!(await jobOk(id)))return J2({error:'not_found'},404);
@@ -1312,7 +1314,7 @@ async function api0(req,env,ctx,u,me){
     return new Response(JSON.stringify(all),{headers:{'content-type':'application/json','content-disposition':`attachment; filename="operix-respaldo-${day}.json"`,'cache-control':'no-store'}})}
   if(t==='bootstrap'){const d=await boot(env,cid,me);if(env.BILLING_ENFORCE==='1'){const b=await getBill(env,cid),a=billAccess(b);if(a.state!=='early')d.billing={state:a.state,days:a.days||0,trial_end:b.trial_end||0,owner:role==='owner'}}return J(d)}
   if(t==='vapid')return J({key:(await vapid(env)).pub});
-  if(t==='push'&&m==='POST'){if(role==='worker')return J({ok:1,skipped:1});await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
+  if(t==='push'&&m==='POST'){if(role==='worker')return J({ok:1,skipped:1});if(!pushHostOk(body.endpoint))return J({error:'bad_endpoint'},400);await DB.prepare('insert or replace into push_subs(endpoint,company_id,p256dh,auth,email) values(?,?,?,?,?)').bind(String(body.endpoint||''),cid,body.keys?.p256dh||'',body.keys?.auth||'',me.email).run();return J({ok:1})}
   if(t==='push-test'){await notify(env,ctx,u.origin,cid,'🔔 Prueba','Las notificaciones funcionan.','');return J({ok:1})}
   if(t==='tour'&&m==='POST'){await DB.prepare('insert or ignore into settings(k,v) values(?,?)').bind('tour:'+me.id,'1').run();return J({ok:1})}
   if(t==='notifications'&&id==='read'&&m==='POST'){await DB.prepare('update notifications set read=1 where company_id=?').bind(cid).run();return J({ok:1})}
